@@ -121,7 +121,6 @@ export function useJournalState() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [sections, setSections] = useState<TaskSection[]>([])
   const [weeklyGoals, setWeeklyGoals] = useState<Goal[]>([])
-  const [lastWeekGoals, setLastWeekGoals] = useState<Goal[]>([])
   const [percyReminders, setPercyReminders] = useState<PercyReminder[]>([])
   const [lifeInsights, setLifeInsights] = useState<LifeInsight[]>([])
   const [savedPercyAdvice, setSavedPercyAdvice] = useState<SavedPercyAdvice[]>([])
@@ -283,6 +282,10 @@ export function useJournalState() {
     () => weeklyGoals.filter((goal) => goal.status !== 'abandoned'),
     [weeklyGoals],
   )
+  const lastWeekGoals = useMemo(() => {
+    const lastWeekDate = addDaysToIsoDate(weekStart, -7)
+    return weeklyGoals.filter((goal) => goal.week_start_date === lastWeekDate && goal.status !== 'abandoned')
+  }, [weeklyGoals, weekStart])
 
   // Lookup for every task/goal the user could have planned, used to tell which
   // planned ids still resolve to a live item. An id that no longer resolves was
@@ -609,8 +612,6 @@ export function useJournalState() {
         if (!mounted) return
         setWeeklySession(existingSession)
         setWeeklySessionChecked(true)
-        const lastWeekDate = addDaysToIsoDate(weekStart, -7)
-        setLastWeekGoals(weeklyGoals.filter((goal) => goal.week_start_date === lastWeekDate))
         if (!existingSession) return
         getPercyReminders(userId).then((reminders) => {
           if (!mounted) return
@@ -621,7 +622,7 @@ export function useJournalState() {
       .finally(() => mounted && setWeeklyLoading(false))
     return () => { mounted = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, userId, weekStart, weeklyGoals])
+  }, [panel, userId, weekStart])
 
   useEffect(() => {
     if (draft) {
@@ -785,6 +786,15 @@ export function useJournalState() {
     if (!draft.trim() || !userId || generating) return
     setGenerating(true)
     setError('')
+    // Captured so the catch block can tell, after the fact, whether this
+    // specific submission actually landed on the server — see the comment
+    // there for why that check is needed.
+    const submittedDate = entryDate
+    const submittedAppendTarget = appendTarget
+    const priorEntryIds = new Set(entries.map((entry) => entry.id))
+    const priorAppendTarget = submittedAppendTarget
+      ? entries.find((entry) => entry.id === submittedAppendTarget.id)
+      : undefined
     try {
       const pendingTasksForAi = visibleTasks.map((t) => ({ id: t.id, goal_text: t.goal_text }))
       const created = await processEntry(
@@ -845,6 +855,39 @@ export function useJournalState() {
       setEditingNarrative(false)
       refreshBackgroundState()
     } catch (reason) {
+      // The hosted backend can be cold-starting (e.g. Render's free tier
+      // waking up), which makes requests slow enough that the connection
+      // drops or times out client-side before the response arrives — even
+      // though the server keeps running and finishes saving the entry. That
+      // makes the raw error misleading: it reports "failed" for an entry
+      // that did save. Before surfacing an error, check whether this
+      // submission actually went through.
+      try {
+        const refreshedEntries = await getEntries(userId)
+        const savedEntry = submittedAppendTarget
+          ? refreshedEntries.find(
+              (entry) =>
+                entry.id === submittedAppendTarget.id &&
+                entry.raw_transcript.length > (priorAppendTarget?.raw_transcript.length ?? 0),
+            )
+          : refreshedEntries.find(
+              (entry) => entry.date === submittedDate && !priorEntryIds.has(entry.id),
+            )
+        if (savedEntry) {
+          setEntries(refreshedEntries)
+          setDraft('')
+          setAppendTarget(null)
+          setComposerOpen(false)
+          setActiveEntry(savedEntry)
+          setNarrativeDraft(savedEntry.formatted_narrative)
+          setEditingNarrative(false)
+          refreshBackgroundState()
+          return
+        }
+      } catch {
+        // Confirmation check failed too; fall through to reporting the
+        // original error below.
+      }
       setError(reason instanceof Error ? reason.message : 'Unable to create your entry.')
     } finally {
       setGenerating(false)
@@ -1491,7 +1534,6 @@ export function useJournalState() {
         return next
       }
       setWeeklyGoals(apply)
-      setLastWeekGoals(apply)
       return updated
     } finally {
       setUpdatingGoalId(null)
@@ -1746,8 +1788,6 @@ export function useJournalState() {
       setWeeklySession(await startWeeklyPlanning(userId, weekStart))
       const reminders = await getPercyReminders(userId)
       setPercyReminders(reminders)
-      const lastWeekDate = addDaysToIsoDate(weekStart, -7)
-      setLastWeekGoals(weeklyGoals.filter((goal) => goal.week_start_date === lastWeekDate))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to start weekly planning.')
     } finally {
