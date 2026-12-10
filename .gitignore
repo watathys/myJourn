@@ -6,3 +6,11 @@ __pycache__/
 .venv/
 *.db
 dist/
+
+# OS / dependencies
+.DS_Store
+node_modules/
+
+# Accidental root install (frontend has its own package.json)
+/package.json
+/package-lock.json
