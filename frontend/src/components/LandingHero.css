@@ -1,0 +1,267 @@
+/* ================================================================ hero
+ * A full-bleed notebook page. An entry types itself out, Percy marks it up
+ * in the margin like an editor, and the pitch sits under the page.
+ */
+
+.hero {
+  --rule: 3.1rem;
+  --margin-line: color-mix(in srgb, var(--highlight) 55%, transparent);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--deep-ink);
+  background-color: var(--deep);
+  background-image:
+    linear-gradient(to bottom, transparent calc(var(--rule) - 1px), rgba(243, 241, 232, .07) calc(var(--rule) - 1px)),
+    radial-gradient(1200px 600px at 80% -10%, rgba(167, 226, 201, .12), transparent 60%);
+  background-size: 100% var(--rule), 100% 100%;
+}
+
+/* Paper grain */
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: .5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  pointer-events: none;
+}
+
+.hero-page {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2.5rem, 6vw, 4.5rem);
+  padding-top: calc(var(--rule) * 2);
+  padding-bottom: calc(var(--rule) * 2);
+}
+
+/* ---- the page: entry on the left of the margin line, notes on the right */
+.hero-spread {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+  grid-template-areas:
+    'date  .'
+    'entry notes';
+  column-gap: clamp(2rem, 5vw, 4.5rem);
+}
+
+.hero-date {
+  grid-area: date;
+  margin: 0;
+  height: var(--rule);
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: .55rem;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--deep-accent);
+}
+
+.hero-entry {
+  grid-area: entry;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(1.75rem, 3.6vw, 2.85rem);
+  font-weight: 400;
+  line-height: var(--rule);
+  letter-spacing: -0.015em;
+  color: var(--deep-ink);
+  text-wrap: pretty;
+}
+
+.hero-ghost { opacity: 0; }
+
+.hero-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin: 0 1px -0.12em;
+  background: var(--deep-accent);
+  animation: hero-blink 1s steps(1) infinite;
+}
+
+.hero-caret.is-resting { margin-left: 4px; }
+
+@keyframes hero-blink { 50% { opacity: 0; } }
+
+/* Percy's highlighter: sweeps in once the entry is written */
+.hero-mark {
+  position: relative;
+  background-image: linear-gradient(transparent 58%, color-mix(in srgb, var(--highlight) 55%, transparent) 58%, color-mix(in srgb, var(--highlight) 55%, transparent) 92%, transparent 92%);
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition: background-size .7s var(--ease-out);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.hero-mark.is-marked { background-size: 100% 100%; }
+
+.hero-mark-num {
+  margin-left: 2px;
+  line-height: 0;
+  font-family: var(--sans);
+  font-size: .38em;
+  font-weight: 700;
+  color: var(--highlight);
+  opacity: 0;
+  transition: opacity .3s ease .5s;
+}
+
+.hero-mark.is-marked .hero-mark-num { opacity: 1; }
+
+/* ---- margin notes */
+.hero-notes {
+  grid-area: notes;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  margin: 0;
+  padding: .35rem 0 var(--s-2) clamp(1.25rem, 2.5vw, 2rem);
+  border-left: 2px solid var(--margin-line);
+  list-style: none;
+}
+
+.hero-note {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr;
+  align-items: baseline;
+  font-size: var(--t-md);
+  line-height: 1.45;
+  color: var(--deep-muted);
+}
+
+.hero-note-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--highlight);
+  color: var(--highlight);
+  font-size: .7rem;
+  font-weight: 700;
+  transform: translateY(-1px);
+}
+
+.hero-verdict {
+  display: block;
+  margin-top: var(--s-2);
+  padding: var(--s-4) var(--s-4) var(--s-4);
+  border-radius: 4px 14px 14px 14px;
+  background: var(--deep-accent);
+  color: var(--deep);
+  font-family: var(--serif);
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .3);
+}
+
+.hero-verdict-by {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--sans);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  opacity: .7;
+}
+
+/* ---- the pitch, under the page */
+.hero-pitch {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-6);
+  flex-wrap: wrap;
+  padding-top: var(--s-6);
+  border-top: 1px solid rgba(243, 241, 232, .16);
+}
+
+.hero-title {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: clamp(2.2rem, 4.6vw, 3.8rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  color: var(--deep-ink);
+}
+
+.hero-title-em {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--deep-accent);
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  flex-wrap: wrap;
+}
+
+.hero-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 56px;
+  padding: 0 28px;
+  border: none;
+  border-radius: 4px;
+  background: var(--deep-ink);
+  color: var(--deep);
+  font-size: 1rem;
+  font-weight: 700;
+  box-shadow: 6px 6px 0 var(--deep-accent);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.hero-primary svg { width: 18px; height: 18px; transition: transform var(--dur) var(--ease-out); }
+.hero-primary:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--deep-accent); }
+.hero-primary:hover svg { transform: translateX(4px); }
+.hero-primary:focus-visible { outline-color: var(--deep-accent); }
+
+.hero-secondary {
+  padding: 8px 2px;
+  color: var(--deep-ink);
+  font-size: var(--t-md);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(243, 241, 232, .35);
+  text-underline-offset: 6px;
+  transition: text-decoration-color var(--dur-fast) ease;
+}
+
+.hero-secondary:hover { text-decoration-color: var(--deep-accent); }
+.hero-secondary:focus-visible { outline-color: var(--deep-accent); }
+
+/* ---- responsive */
+@media (max-width: 860px) {
+  .hero-spread {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'date' 'entry' 'notes';
+    row-gap: var(--rule);
+  }
+
+  .hero-pitch { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 640px) {
+  .hero { --rule: 2.4rem; }
+  .hero-actions { width: 100%; flex-direction: column; align-items: stretch; text-align: center; }
+  .hero-primary { justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-caret { animation: none; }
+  .hero-mark, .hero-mark-num { transition: none; }
+}
