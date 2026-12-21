@@ -15,6 +15,7 @@ dependencies = [
   "google-api-python-client>=2.150",
   "google-auth>=2.35",
   "google-auth-oauthlib>=1.2",
+  "httpx>=0.28",
   "openai>=1.60",
   "pgvector>=0.2",
   # psycopg2 covers local dev; psycopg (v3) is what SQLAlchemy 2.1 uses for
@@ -30,7 +31,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "httpx>=0.28",
   "pytest>=8.3",
   "ruff>=0.9",
 ]
