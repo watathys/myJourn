@@ -2,7 +2,7 @@
 
 /*
  * Bookends design tokens — forest green on warm off-white,
- * deep forest for Percy's voice, amber for highlights. Newsreader (editorial serif) + Public Sans (UI).
+ * deep forest for Wren's voice, amber for highlights. Newsreader (editorial serif) + Public Sans (UI).
  * Soft UI: layered warm shadows, 200–300ms motion, AA contrast on text.
  */
 :root {
@@ -36,7 +36,7 @@
   --highlight: #9a6114;
   --highlight-soft: #fdf4e5;
 
-  /* Deep — Percy's voice, auth aside, CTA bands */
+  /* Deep — Wren's voice, auth aside, CTA bands */
   --deep: #1f3d31;
   --deep-raised: #2a4b3e;
   --deep-ink: #f3f1e8;

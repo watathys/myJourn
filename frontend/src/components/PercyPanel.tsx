@@ -26,11 +26,11 @@ export function PercyPanel() {
       open={panel === 'percy'}
       onClose={closePanel}
       size="wide"
-      eyebrow={<><Sparkles /> Percy</>}
+      eyebrow={<><Sparkles /> Wren</>}
       title="Insights & chat"
-      subtitle="Patterns Percy has noticed, and a place to ask about them."
+      subtitle="Patterns Wren has noticed, and a place to ask about them."
     >
-      <Card title="What Percy has noticed" icon={<Lightbulb />} count={lifeInsights.length}>
+      <Card title="What Wren has noticed" icon={<Lightbulb />} count={lifeInsights.length}>
         {lifeInsights.length ? (
           <ul className="insight-list">
             {lifeInsights.map((insight) => (
@@ -41,7 +41,7 @@ export function PercyPanel() {
                 </div>
                 <div className="insight-actions">
                   <button className="text-button" onClick={() => askPercyAboutInsight(insight)}>
-                    <MessageCircle /> Ask Percy
+                    <MessageCircle /> Ask Wren
                   </button>
                   <button
                     className="icon-button"
@@ -60,7 +60,7 @@ export function PercyPanel() {
         )}
       </Card>
 
-      <Card title="Chat with Percy" icon={<Sparkles />}>
+      <Card title="Chat with Wren" icon={<Sparkles />}>
         <div className="percy-chat" ref={percyChatRef}>
           {activeChatInsight && (
             <div className="percy-focus">
@@ -93,7 +93,7 @@ export function PercyPanel() {
                 <div key={index} className={`percy-message ${message.role}`}>
                   <div className="percy-message-head">
                     <span>{message.role === 'assistant' ? <Sparkles /> : <UserIcon />}
-                      {message.role === 'assistant' ? 'Percy' : 'You'}</span>
+                      {message.role === 'assistant' ? 'Wren' : 'You'}</span>
                     {message.role === 'assistant' && (
                       <button
                         className={isAdviceSaved(message.content) ? 'text-button saved' : 'text-button'}
@@ -113,7 +113,7 @@ export function PercyPanel() {
               ))}
               {chatLoading && (
                 <div className="percy-message assistant">
-                  <div className="percy-message-head"><span><Sparkles /> Percy is thinking</span></div>
+                  <div className="percy-message-head"><span><Sparkles /> Wren is thinking</span></div>
                   <div className="typing-dots"><span /><span /><span /></div>
                 </div>
               )}
@@ -126,9 +126,9 @@ export function PercyPanel() {
               value={chatInput}
               onChange={(event) => setChatInput(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Enter') void sendPercyMessage() }}
-              placeholder={activeChatThread ? "Answer Percy's question..." : "Ask Percy about yourself, habits, or insights..."}
+              placeholder={activeChatThread ? "Answer Wren's question..." : "Ask Wren about yourself, habits, or insights..."}
               disabled={chatLoading}
-              aria-label="Message for Percy"
+              aria-label="Message for Wren"
             />
             <button
               className="primary-button"

@@ -1,5 +1,5 @@
 /* ================================================================ hero
- * A full-bleed notebook page. An entry types itself out, Percy marks it up
+ * A full-bleed notebook page. An entry types itself out, Wren marks it up
  * in the margin like an editor, and the pitch sits under the page.
  */
 
@@ -88,7 +88,7 @@
 
 @keyframes hero-blink { 50% { opacity: 0; } }
 
-/* Percy's highlighter: sweeps in once the entry is written */
+/* Wren's highlighter: sweeps in once the entry is written */
 .hero-mark {
   position: relative;
   background-image: linear-gradient(transparent 58%, color-mix(in srgb, var(--highlight) 55%, transparent) 58%, color-mix(in srgb, var(--highlight) 55%, transparent) 92%, transparent 92%);

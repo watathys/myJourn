@@ -1,4 +1,4 @@
-"""Service for interactive Percy chatbot sessions about user context and insights."""
+"""Service for interactive Wren chatbot sessions about user context and insights."""
 
 from __future__ import annotations
 
@@ -175,7 +175,7 @@ def chat_with_percy(
         focus_section_parts.append(f"JOURNAL THREAD FOLLOW-UP QUESTION BEING EXPLORED:\n\"{thread_question}\"")
     focus_section = ("\n" + "\n\n".join(focus_section_parts) + "\n") if focus_section_parts else ""
 
-    system_prompt = f"""You are Percy, a warm, thoughtful, empathetic, and highly perceptive AI journal companion in MyJourn.
+    system_prompt = f"""You are Wren, a warm, thoughtful, empathetic, and highly perceptive AI journal companion in MyJourn.
 You are chatting directly with the user about themselves, their reflections, habits, patterns, and AI insights.
 
 YOUR CONTEXT ABOUT THE USER:
@@ -212,5 +212,5 @@ INSTRUCTIONS:
     try:
         return ai.chat(system_prompt=system_prompt, messages=messages_list)
     except Exception as exc:
-        logger.warning("Percy chat error: %s", exc, exc_info=True)
+        logger.warning("Wren chat error: %s", exc, exc_info=True)
         return "I had trouble generating a response right now. Please try again in a moment."

@@ -7,7 +7,7 @@ type LandingHeroProps = {
   onGetStarted: () => void
 }
 
-/** One ordinary entry. Segments with a `note` are the phrases Percy marks up. */
+/** One ordinary entry. Segments with a `note` are the phrases Wren marks up. */
 type Segment = { text: string; note?: string }
 
 const ENTRY: Segment[] = [
@@ -77,7 +77,7 @@ export function LandingHero({ onGetStarted }: LandingHeroProps) {
               animate={isDone ? { opacity: 1, scale: 1, rotate: -1.5 } : undefined}
               transition={{ type: 'spring', bounce: 0.4, duration: 0.6, delay: 1.6 }}
             >
-              <span className="hero-verdict-by">— Percy</span>
+              <span className="hero-verdict-by">— Wren</span>
               {VERDICT}
             </motion.li>
           </ol>
@@ -92,7 +92,7 @@ export function LandingHero({ onGetStarted }: LandingHeroProps) {
           <h1 className="hero-title">
             You write.
             <br />
-            Percy reads <span className="hero-title-em">between the lines.</span>
+            Wren reads <span className="hero-title-em">between the lines.</span>
           </h1>
           <div className="hero-actions">
             <motion.button

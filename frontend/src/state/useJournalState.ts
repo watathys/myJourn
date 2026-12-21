@@ -224,7 +224,7 @@ export function useJournalState() {
   const [finishingWeeklyPlanning, setFinishingWeeklyPlanning] = useState(false)
   const [generatingReflection, setGeneratingReflection] = useState(false)
 
-  // Percy
+  // Wren
   const [chatMessages, setChatMessages] = useState<PercyChatMessage[]>([])
   const [chatInput, setChatInput] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
@@ -1870,7 +1870,7 @@ export function useJournalState() {
       )
       setChatMessages([...newHistory, { role: 'assistant', content: res.reply }])
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to chat with Percy right now.')
+      setError(reason instanceof Error ? reason.message : 'Unable to chat with Wren right now.')
     } finally {
       setChatLoading(false)
     }
@@ -1939,7 +1939,7 @@ export function useJournalState() {
       setPercyGoalReply(res.reply)
       setPercyGoalQuery('')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to create goal with Percy right now.')
+      setError(reason instanceof Error ? reason.message : 'Unable to create goal with Wren right now.')
     } finally {
       setCreatingPercyGoal(false)
     }
@@ -2165,8 +2165,14 @@ export function useJournalState() {
     }
   }
 
+  /** Reload entries from the server, e.g. after a phone call was saved as an entry. */
+  const refreshEntries = async () => {
+    if (!userId) return
+    setEntries(await getEntries(userId))
+  }
+
   return {
-    taskSyncBusy, pushTasks, pullTasks,
+    taskSyncBusy, pushTasks, pullTasks, refreshEntries,
     // session
     sessionUser, authChecking, userId, loading, error, setError, notice, setNotice, signOut,
 

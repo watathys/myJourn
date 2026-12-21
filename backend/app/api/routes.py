@@ -866,7 +866,7 @@ def create_goal(
     Goals typed into weekly planning are stored exactly as written and are
     never passed through AI natural-language parsing. No calendar event is
     created here: scheduling happens explicitly later through the reminder
-    picker, or through Percy's separate plain-English goal flow.
+    picker, or through Wren's separate plain-English goal flow.
     """
     clean_text = payload.goal_text.strip()
     if not clean_text:
@@ -1350,7 +1350,7 @@ def add_to_calendar_natural_language(
 
 
 # ---------------------------------------------------------------------------
-# Percy reminders (unscheduled)
+# Wren reminders (unscheduled)
 # ---------------------------------------------------------------------------
 
 
@@ -1497,7 +1497,7 @@ def dismiss_life_insight(
 
 
 # ---------------------------------------------------------------------------
-# Saved Percy advice
+# Saved Wren advice
 # ---------------------------------------------------------------------------
 
 
@@ -1586,8 +1586,8 @@ def percy_chat_route(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
-        logger.warning("Percy chat error: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to communicate with Percy.") from exc
+        logger.warning("Wren chat error: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to communicate with Wren.") from exc
 
 
 @router.post(
@@ -1619,8 +1619,8 @@ def percy_create_goal_route(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
-        logger.warning("Percy goal creation error: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to create goal with Percy.") from exc
+        logger.warning("Wren goal creation error: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to create goal with Wren.") from exc
 
 
 # ---------------------------------------------------------------------------

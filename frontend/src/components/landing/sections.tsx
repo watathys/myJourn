@@ -9,7 +9,7 @@ const IN_VIEW = { once: true, amount: 0.4 } as const
 
 const STEPS = [
   { title: 'Write it down', body: 'Two minutes. Type it or say it.' },
-  { title: 'Percy connects the days', body: 'Each entry is read against weeks of others.' },
+  { title: 'Wren connects the days', body: 'Each entry is read against weeks of others.' },
   { title: 'Get one real change', body: 'Not a vague insight. One thing to do differently.' },
   { title: 'Plan the week', body: 'Goals with numbers, so the change sticks.' },
 ]
@@ -47,7 +47,7 @@ const INSIGHTS = [
 
 export function InsightsPage() {
   return (
-    <NotebookPage id="insights" page={3} label="Insights" title="The kind of thing Percy spots" tone="sunk">
+    <NotebookPage id="insights" page={3} label="Insights" title="The kind of thing Wren spots" tone="sunk">
       <ol className="nb-excerpts">
         {INSIGHTS.map(({ before, mark, after, note }, i) => (
           <li key={mark} className="nb-excerpt">
@@ -203,9 +203,9 @@ export function AskPercyPage() {
     <NotebookPage
       id="percy"
       page={6}
-      label="Ask Percy"
+      label="Ask Wren"
       title="Or just ask"
-      lead="Percy has read every entry. Ask it anything about your life."
+      lead="Wren has read every entry. Ask it anything about your life."
     >
       <div className="nb-exchange" aria-label="Example question and answer">
         <motion.p
@@ -228,7 +228,7 @@ export function AskPercyPage() {
             Every plan you dropped was made for after 8pm. The morning ones you kept.
             Maybe the plan is fine and the hour isn't?
           </p>
-          <footer>Percy</footer>
+          <footer>Wren</footer>
         </motion.blockquote>
       </div>
     </NotebookPage>
@@ -245,7 +245,7 @@ export function ClosingPage({ onGetStarted, onSignIn }: { onGetStarted: () => vo
         <h2 className="nb-closing-title" id="closing-title">
           Your next page is still blank<span className="hero-caret is-resting" aria-hidden="true" />
         </h2>
-        <p className="nb-closing-lead">Write a few lines. Give it a week. Percy will tell you what to change.</p>
+        <p className="nb-closing-lead">Write a few lines. Give it a week. Wren will tell you what to change.</p>
         <div className="hero-actions">
           <button type="button" className="hero-primary" onClick={onGetStarted}>
             Write your first entry <ArrowRight />

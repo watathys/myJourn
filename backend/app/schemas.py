@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from datetime import date as _date
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.ai.call_prompts import CallMode
 from app.models import GoalKind, GoalStatus
 
 
@@ -380,3 +381,75 @@ class ProcessJournalResponse(BaseModel):
     display_text: str
     percy_reminders: list[str]
     life_insights: list[str]
+
+
+# --- Phone calls ---------------------------------------------------------------
+
+
+class CallModeOption(BaseModel):
+    value: CallMode
+    label: str
+    description: str
+
+
+class CallSettingsResponse(BaseModel):
+    call_mode: CallMode
+    options: list[CallModeOption]
+    phone_e164: Optional[str] = None
+    # True when the server can place calls (Atonom is set up).
+    calls_available: bool = False
+
+
+class UpdateCallSettingsRequest(BaseModel):
+    """Change the call style, the phone number, or both. An empty phone clears it."""
+
+    call_mode: Optional[CallMode] = None
+    phone: Optional[str] = Field(default=None, max_length=32)
+
+
+class PhoneCallResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    status: str
+    call_mode: str
+    started_at: datetime
+    journal_entry_id: Optional[str] = None
+    error: Optional[str] = None
+
+
+class SyncPhoneCallRequest(BaseModel):
+    # The user's local date, so the entry lands on the right day.
+    date: Optional[_date] = None
+
+
+class CallBriefResponse(BaseModel):
+    """What the phone agent needs before it dials: who it is and how to run the call."""
+
+    user_id: str
+    assistant_name: str
+    call_mode: CallMode
+    opening_line: str
+    instructions: str
+
+
+class CallTurn(BaseModel):
+    speaker: Literal["agent", "caller"]
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class CallTranscriptRequest(BaseModel):
+    user_id: str
+    date: _date
+    turns: list[CallTurn] = Field(min_length=1, max_length=400)
+
+    @model_validator(mode="after")
+    def _require_the_caller_to_have_spoken(self) -> CallTranscriptRequest:
+        if not any(turn.speaker == "caller" and turn.text.strip() for turn in self.turns):
+            raise ValueError("The transcript has nothing the caller said.")
+        return self
+
+
+class CallTranscriptResponse(BaseModel):
+    journal_entry_id: str
+    date: _date

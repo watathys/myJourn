@@ -293,6 +293,60 @@ export function saveNorthStar(userId: string, statement: string): Promise<unknow
 }
 
 // ---------------------------------------------------------------------------
+// Phone calls with Wren
+
+export type CallMode = 'journal' | 'companion' | 'coach'
+
+export type CallModeOption = {
+  value: CallMode
+  label: string
+  description: string
+}
+
+export type CallSettings = {
+  call_mode: CallMode
+  options: CallModeOption[]
+  phone_e164: string | null
+  calls_available: boolean
+}
+
+export type PhoneCallStatus = 'dialing' | 'in_progress' | 'saved' | 'no_transcript' | 'failed'
+
+export type PhoneCall = {
+  id: string
+  status: PhoneCallStatus
+  call_mode: CallMode
+  started_at: string
+  journal_entry_id: string | null
+  error: string | null
+}
+
+export function getCallSettings(userId: string): Promise<CallSettings> {
+  return request<CallSettings>(`/users/${userId}/call-settings`)
+}
+
+export function saveCallSettings(
+  userId: string,
+  changes: { call_mode?: CallMode; phone?: string },
+): Promise<CallSettings> {
+  return request<CallSettings>(`/users/${userId}/call-settings`, {
+    method: 'PUT',
+    body: JSON.stringify(changes),
+  })
+}
+
+export function startPhoneCall(userId: string): Promise<PhoneCall> {
+  return request<PhoneCall>(`/users/${userId}/calls`, { method: 'POST' })
+}
+
+export function syncPhoneCall(userId: string, callId: string, date: string): Promise<PhoneCall> {
+  return request<PhoneCall>(`/users/${userId}/calls/${callId}/sync`, {
+    method: 'POST',
+    body: JSON.stringify({ date }),
+  })
+}
+
+// ---------------------------------------------------------------------------
 // Tasks ("What I'm Working On")
 // ---------------------------------------------------------------------------
 
@@ -604,7 +658,7 @@ export function addToCalendarNaturalLanguage(
 }
 
 // ---------------------------------------------------------------------------
-// Percy reminders + life insights
+// Wren reminders + life insights
 // ---------------------------------------------------------------------------
 
 export function getPercyReminders(userId: string): Promise<PercyReminder[]> {

@@ -35,7 +35,7 @@ def retrieve_similar_entries(
         session: Active SQLAlchemy session.
         ai: JournalAI client for embedding generation.
         user_id: ID of the user whose journal entries to query.
-        query: Percy chat question or query text to embed and match.
+        query: Wren chat question or query text to embed and match.
         top_n: Maximum number of results to return (default 5).
         similarity_threshold: Optional minimum cosine similarity score (0.0 - 1.0).
             Entries with similarity < threshold will be filtered out.

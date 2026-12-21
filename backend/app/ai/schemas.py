@@ -28,7 +28,7 @@ class GeneratedFollowUpQuestion(BaseModel):
 
 
 class PercyScheduledReminder(BaseModel):
-    """A Percy request that names a specific day/time to be reminded."""
+    """A Wren request that names a specific day/time to be reminded."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -36,7 +36,7 @@ class PercyScheduledReminder(BaseModel):
         min_length=1,
         description=(
             'What to be reminded of, as a short task, e.g. "Read scriptures". Do not '
-            "include the schedule phrase or the address to Percy in this text."
+            "include the schedule phrase or the address to Wren in this text."
         ),
     )
     schedule_phrase: str = Field(
@@ -83,16 +83,16 @@ class DailyAIResult(BaseModel):
     percy_reminders: list[str] = Field(
         default_factory=list,
         description=(
-            "Verbatim requests the user directly addressed to their AI ('Percy') asking to be "
+            "Verbatim requests the user directly addressed to their AI ('Wren') asking to be "
             "reminded of something during weekly planning, with no specific day/time attached, "
-            "e.g. 'Percy remind me on weekly planning to work on not complaining.' Empty if none."
+            "e.g. 'Wren remind me on weekly planning to work on not complaining.' Empty if none."
         ),
     )
     percy_scheduled_reminders: list[PercyScheduledReminder] = Field(
         default_factory=list,
         description=(
-            "Requests the user addressed to Percy that name a specific day and/or time to be "
-            "reminded, e.g. 'Percy, remind me Saturday at 9am to read my scriptures.' These "
+            "Requests the user addressed to Wren that name a specific day and/or time to be "
+            "reminded, e.g. 'Wren, remind me Saturday at 9am to read my scriptures.' These "
             "become a scheduled task with a calendar reminder, not a weekly-planning note. "
             "Empty if none were made today."
         ),
@@ -100,8 +100,8 @@ class DailyAIResult(BaseModel):
     percy_goal_requests: list[str] = Field(
         default_factory=list,
         description=(
-            "Requests the user addressed to Percy to set something as a goal for the week, "
-            "e.g. 'Percy, set a goal to practice the piano every day this week.' Extract just "
+            "Requests the user addressed to Wren to set something as a goal for the week, "
+            "e.g. 'Wren, set a goal to practice the piano every day this week.' Extract just "
             "the goal itself (e.g. 'Practice the piano every day'). Empty if none were made."
         ),
     )
@@ -119,7 +119,7 @@ class DailyAIResult(BaseModel):
 
 
 class PercyGoalExtracted(BaseModel):
-    """Schema for extracting goal details from natural language with Percy."""
+    """Schema for extracting goal details from natural language with Wren."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -147,7 +147,7 @@ class PercyGoalExtracted(BaseModel):
     )
     reply: str = Field(
         min_length=1,
-        description="A warm, concise 1-2 sentence response from Percy confirming the created goal, target count, and calendar reminders.",
+        description="A warm, concise 1-2 sentence response from Wren confirming the created goal, target count, and calendar reminders.",
     )
 
 

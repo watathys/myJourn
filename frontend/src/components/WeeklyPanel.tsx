@@ -120,7 +120,7 @@ export function WeeklyPanel() {
             )}
           </Card>
 
-          <Card title="Notes for this week" eyebrow="From you and Percy" count={percyReminders.length}>
+          <Card title="Notes for this week" eyebrow="From you and Wren" count={percyReminders.length}>
             {percyReminders.length ? (
               <ul className="note-list">
                 {percyReminders.map((reminder) => (
@@ -180,7 +180,7 @@ export function WeeklyPanel() {
                   onKeyDown={(event) => { if (event.key === 'Enter') void handlePercyCreateGoal() }}
                   placeholder="Gym every day this week, remind me 9-10am"
                   disabled={creatingPercyGoal}
-                  aria-label="Describe a goal for Percy"
+                  aria-label="Describe a goal for Wren"
                 />
                 <button
                   className="ghost-button"

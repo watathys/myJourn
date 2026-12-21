@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.call_routes import router as call_router
 from app.api.routes import router
 from app.config import get_settings
 from app.db import engine
@@ -89,6 +90,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(router, prefix="/api")
+app.include_router(call_router, prefix="/api")
 
 
 @app.get("/health")

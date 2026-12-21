@@ -13,7 +13,7 @@ export function NavRail() {
   const items: NavItem[] = [
     { id: 'journal', label: 'Journal', icon: BookOpen },
     { id: 'weekly', label: 'Weekly', icon: CalendarRange },
-    { id: 'percy', label: 'Percy', icon: Sparkles, badge: unreadInsightCount > 0 },
+    { id: 'percy', label: 'Wren', icon: Sparkles, badge: unreadInsightCount > 0 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ]
 

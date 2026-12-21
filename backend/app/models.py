@@ -49,10 +49,10 @@ goal_status_type = Enum(
 class GoalKind(str, enum.Enum):
     """Distinguishes "What I'm Working On" tasks from weekly-planning goals.
 
-    TASK: an open loop/commitment surfaced from journaling or Percy, shown under
+    TASK: an open loop/commitment surfaced from journaling or Wren, shown under
     "What I'm Working On" and reorderable/schedulable by the user.
     GOAL: an intention set for a specific week during weekly planning (or from the
-    journal/Percy), reviewed the following week regardless of completion.
+    journal/Wren), reviewed the following week regardless of completion.
     """
 
     TASK = "task"
@@ -97,6 +97,13 @@ class User(Base):
     google_token_expiry: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # What the user wants from phone calls with the journal companion; one of
+    # app.ai.call_prompts.CallMode.
+    call_mode: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="journal", server_default="journal"
+    )
+    # The user's own number for Wren's calls, in E.164 format (e.g. +15551234567).
+    phone_e164: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
 
     mission_statement: Mapped[Optional[MissionStatement]] = relationship(
         back_populates="user", cascade="all, delete-orphan", uselist=False
@@ -129,6 +136,9 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     task_sections: Mapped[list[TaskSection]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    phone_calls: Mapped[list[PhoneCall]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 
@@ -332,7 +342,7 @@ class TaskSection(Base):
 
 
 class PercyReminder(Base):
-    """A note the user addressed to their AI ('Percy') to surface during weekly planning."""
+    """A note the user addressed to their AI ('Wren') to surface during weekly planning."""
 
     __tablename__ = "percy_reminders"
     __table_args__ = (
@@ -389,7 +399,7 @@ class LifeInsight(Base):
 
 
 class SavedPercyAdvice(Base):
-    """Advice from Percy chat that the user chose to save for later."""
+    """Advice from Wren chat that the user chose to save for later."""
 
     __tablename__ = "saved_percy_advice"
     __table_args__ = (Index("ix_saved_percy_advice_user_created", "user_id", "created_at"),)
@@ -502,3 +512,36 @@ class SpellingCorrection(Base):
 
     user: Mapped[User] = relationship(back_populates="spelling_corrections")
 
+
+
+class PhoneCallStatus(str, enum.Enum):
+    DIALING = "dialing"  # asked Atonom to call; conversation not found yet
+    IN_PROGRESS = "in_progress"  # conversation found, call not finished
+    SAVED = "saved"  # transcript saved as a journal entry
+    NO_TRANSCRIPT = "no_transcript"  # call ended without the user saying anything
+    FAILED = "failed"
+
+
+class PhoneCall(Base):
+    """One call Wren placed through Atonom, and the journal entry it became."""
+
+    __tablename__ = "phone_calls"
+    __table_args__ = (Index("ix_phone_calls_user_started", "user_id", "started_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    to_e164: Mapped[str] = mapped_column(String(16), nullable=False)
+    call_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=PhoneCallStatus.DIALING.value
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    conversation_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    journal_entry_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    user: Mapped[User] = relationship(back_populates="phone_calls")

@@ -1,4 +1,4 @@
-"""Service for parsing natural language goal requests with Percy and creating scheduled goals."""
+"""Service for parsing natural language goal requests with Wren and creating scheduled goals."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def create_goal_with_percy(
     today_str = date.today().isoformat()
     week_start_str = week_start_date.isoformat()
 
-    system_prompt = f"""You are Percy, a warm, thoughtful, empathetic AI companion in MyJourn helping the user set weekly goals.
+    system_prompt = f"""You are Wren, a warm, thoughtful, empathetic AI companion in MyJourn helping the user set weekly goals.
 The user is requesting to set a goal in natural language.
 Today is {today_str}. The current week start date (Sunday) is {week_start_str}.
 
@@ -53,7 +53,7 @@ Carefully extract the goal details from the user prompt:
 3. `schedule_phrase`: The exact natural-language day/time the user asked to be reminded, if any (e.g. 'tomorrow at 7am', 'every day at 3pm', 'thursday at 9am'). Null if no reminder/day/time was mentioned.
 4. `remind_time_str`: Time string if a specific time of day was requested (e.g. '9am-10am', '9:00 AM', '8:30pm'), or null if no time was mentioned.
 5. `is_daily_recurring`: true if the user asked to be reminded every day / daily / each day this week.
-6. `reply`: A warm, friendly 1-2 sentence response from Percy confirming the goal created, target checkmarks, and any calendar reminders scheduled.
+6. `reply`: A warm, friendly 1-2 sentence response from Wren confirming the goal created, target checkmarks, and any calendar reminders scheduled.
 """
 
     try:
@@ -71,7 +71,7 @@ Carefully extract the goal details from the user prompt:
                 schema_class=PercyGoalExtracted,
             )
     except Exception as exc:
-        logger.warning("Percy goal extraction error, fallback: %s", exc, exc_info=True)
+        logger.warning("Wren goal extraction error, fallback: %s", exc, exc_info=True)
         # Fallback if AI fails or dummy AI in test
         extracted = PercyGoalExtracted(
             goal_text=user_query.strip()[:100],
@@ -164,6 +164,6 @@ Carefully extract the goal details from the user prompt:
             session.commit()
             session.refresh(goal)
         except Exception:  # noqa: BLE001
-            logger.warning("Google calendar sync failed for Percy goal %s", goal.id, exc_info=True)
+            logger.warning("Google calendar sync failed for Wren goal %s", goal.id, exc_info=True)
 
     return goal, extracted.reply

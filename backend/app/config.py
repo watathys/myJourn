@@ -39,12 +39,36 @@ class Settings(BaseSettings):
 
     google_client_id: Optional[str] = None
     google_client_secret: Optional[str] = None
-    google_redirect_uri: str = "https://genfm.app/api/auth/google/callback"
+    google_redirect_uri: str = "https://assistant.thyshansen.com/api/auth/google/callback"
     # Where to send the browser back to after the Google OAuth consent screen.
-    google_post_auth_redirect: str = "https://genfm.app/"
+    google_post_auth_redirect: str = "https://assistant.thyshansen.com/"
     google_calendar_id: str = "primary"
 
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="MYJOURN_", extra="ignore")
+    # Shared secret the phone agent (the Cloud Employee) sends in X-Call-Agent-Key.
+    # Unset disables the /calls endpoints.
+    call_agent_secret: Optional[str] = None
+
+    # Atonom (the phone-call provider). The API key comes from Atonom's settings page.
+    atonom_api_key: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("ATONOM_SECRET", "MYJOURN_ATONOM_API_KEY"),
+    )
+    atonom_api_url: str = "https://api.atonom.ai"
+    # The cloud employee that places Wren's calls; printed by scripts/setup_atonom.py.
+    atonom_cloud_employee_id: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "ATONOM_CLOUD_EMPLOYEE_ID", "MYJOURN_ATONOM_CLOUD_EMPLOYEE_ID"
+        ),
+    )
+
+    model_config = SettingsConfigDict(
+        env_file=".env", env_prefix="MYJOURN_", extra="ignore", populate_by_name=True
+    )
+
+    @property
+    def atonom_configured(self) -> bool:
+        return bool(self.atonom_api_key and self.atonom_cloud_employee_id)
 
     @property
     def google_oauth_configured(self) -> bool:

@@ -113,8 +113,8 @@ export function EntryReader() {
       {followUps.length > 0 && !isOverAWeekOld && !editingNarrative && (
         <section className="follow-ups">
           <div className="follow-ups-head">
-            <h3><Sparkles className="sparkle-icon" /> Questions from Percy</h3>
-            <p className="card-eyebrow">Click a thread to chat with Percy and dive deeper</p>
+            <h3><Sparkles className="sparkle-icon" /> Questions from Wren</h3>
+            <p className="card-eyebrow">Click a thread to chat with Wren and dive deeper</p>
           </div>
           <div className="chips">
             {followUps.map((question) => (

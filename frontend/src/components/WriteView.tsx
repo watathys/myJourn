@@ -66,8 +66,8 @@ export function WriteView() {
         {followUps.length > 0 && !isOverAWeekOld && (
           <section className="follow-ups write-card">
             <div className="follow-ups-head">
-              <h3><Sparkles className="sparkle-icon" /> Questions from Percy</h3>
-              <p className="card-eyebrow">Click a thread to chat with Percy and dive deeper</p>
+              <h3><Sparkles className="sparkle-icon" /> Questions from Wren</h3>
+              <p className="card-eyebrow">Click a thread to chat with Wren and dive deeper</p>
             </div>
             <div className="chips">
               {followUps.map((question) => (
@@ -161,7 +161,7 @@ export function WriteView() {
             <p className="composer-hint">
               {saveVerbatim
                 ? 'Saved word for word. Tasks and reminders in your text are still picked up.'
-                : 'Percy will polish your entry and add follow-up questions.'}
+                : 'Wren will polish your entry and add follow-up questions.'}
             </p>
             <button className="primary-button large" disabled={!draft.trim() || !userId} onClick={submitEntry}>
               {appendTarget ? 'Add to this entry' : saveVerbatim ? 'Save to my journal' : 'Reflect on my day'}

@@ -299,7 +299,7 @@ class DailyProcessingService:
             goal.completed_by_entry_id = entry.id
 
         # Journaling never creates tasks on its own. The only tasks that may be born from an
-        # entry are the ones the user explicitly asked Percy for (rule 11b); passing mentions
+        # entry are the ones the user explicitly asked Wren for (rule 11b); passing mentions
         # like "tomorrow I need to brush my teeth" are left in the narrative only.
         next_sort_order = self._next_task_sort_order(user_id)
         existing_texts = {goal.goal_text.strip().casefold() for goal in pending_goals}

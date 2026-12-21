@@ -21,7 +21,7 @@ const COPY: Record<AuthMode, { title: string; subtitle: string; submit: string }
   },
   signUp: {
     title: 'Start your journal',
-    subtitle: 'Two minutes a day. Percy does the rest.',
+    subtitle: 'Two minutes a day. Wren does the rest.',
     submit: 'Create account',
   },
 }
@@ -225,7 +225,7 @@ function AuthAside() {
             show: { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', transition: SPRING },
           }}
         >
-          <span className="auth-aside-card-label"><Sparkles /> Percy suggests</span>
+          <span className="auth-aside-card-label"><Sparkles /> Wren suggests</span>
           <p>Put the thing that matters before work, not after it.</p>
         </motion.div>
       </motion.div>

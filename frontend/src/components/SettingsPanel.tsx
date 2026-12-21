@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { journalDay } from '../lib/day'
 import { useJournal } from '../state/journalContext'
+import { CallStyleCard } from './CallStyleCard'
 import { Card, EmptyNote } from './ui/Card'
 import { Sheet } from './ui/Sheet'
 
@@ -26,11 +27,11 @@ export function SettingsPanel() {
       size="wide"
       eyebrow={<><Settings /> Your setup</>}
       title="Settings"
-      subtitle="Context for Percy, calendar, spelling, imports, and your account."
+      subtitle="Context for Wren, phone calls, calendar, spelling, imports, and your account."
     >
       <Card title="Your North Star" eyebrow="Optional" icon={<Compass />}>
         <p className="alignment">
-          What matters to you. Percy uses this to notice when your days line up with it.
+          What matters to you. Wren uses this to notice when your days line up with it.
         </p>
         <textarea
           value={northStar}
@@ -51,6 +52,8 @@ export function SettingsPanel() {
           </button>
         </div>
       </Card>
+
+      <CallStyleCard />
 
       <Card title="Sync tasks between devices" eyebrow="Push & pull" icon={<UploadCloud />}>
         <p className="alignment">
