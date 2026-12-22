@@ -11,6 +11,7 @@ export type ScriptActions = {
   reopen: (item: ReviewItem) => Promise<boolean>
   edit: (item: ReviewItem, edits: ScriptEdits) => Promise<boolean>
   sendNotes: (item: ReviewItem, version: number, feedback: DraftFeedback) => Promise<boolean>
+  makeFinal: (item: ReviewItem, version: number) => Promise<boolean>
 }
 
 const JOB_STATUS = {
@@ -25,6 +26,12 @@ const JOB_STATUS = {
     running: 'The next version is being made now',
     done: 'New version ready',
     failed: "The next version couldn't be made",
+  },
+  render_final: {
+    queued: 'Your final is in line',
+    running: 'Your final is being made now',
+    done: "Final ready. It's in the Finals folder on your Mac",
+    failed: "The final couldn't be made",
   },
 }
 
@@ -118,6 +125,7 @@ export function ScriptCard({ item, actions }: { item: ReviewItem; actions: Scrip
           key={video.version}
           item={item}
           onSend={(version, feedback) => actions.sendNotes(item, version, feedback)}
+          onFinal={(version) => actions.makeFinal(item, version)}
         />
       )}
 

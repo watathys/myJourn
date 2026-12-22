@@ -1,14 +1,14 @@
-"""Turn approved scripts, and notes on drafts, into draft videos with nobody watching.
+"""Make draft videos, new versions and finals for the review tab, with nobody watching.
 
 Run from the project root on the Mac that has the animation folder:
 
     python scripts/build_video.py --check   # is everything ready? builds nothing
-    python scripts/build_video.py           # build one approved script, or revise one draft
-    python scripts/build_video.py --notes   # only revise a draft the owner sent notes on
+    python scripts/build_video.py           # do whatever has waited longest
+    python scripts/build_video.py --drafts  # only revisions and finals, never a new script
 
 It takes the longest-waiting job from the review tab, has Claude do it with the master-animator
 skill, and puts the draft back in the review tab. If anything goes wrong, the review tab says why.
-One build runs at a time. "Bookends Video Helper.command" runs --notes every minute.
+One build runs at a time. "Bookends Video Helper.command" runs --drafts every minute.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from draft_marks import write_feedback
+from final_video import make_final
 from video_box import (
     REVISION_TAKES,
     TOOL_PATH,
@@ -53,6 +54,7 @@ STARTERS = {"How to Human": "lab-lantern-pro", "Market Lore": "lab-style-short"}
 
 ANIMATION_DIR = HOME / "Documents" / "animation"
 DRAFTS_DIR = HOME / "Documents" / "Drafts"
+FINALS_DIR = HOME / "Documents" / "Finals"
 LOG_DIR = HOME / "Library" / "Logs" / "BookendsVideos"
 CLAUDE_APP_DIR = HOME / "Library" / "Application Support" / "Claude" / "claude-code"
 
@@ -89,6 +91,7 @@ class Paths:
     animation: Path = ANIMATION_DIR
     drafts: Path = DRAFTS_DIR
     logs: Path = LOG_DIR
+    finals: Path = FINALS_DIR
 
     @property
     def engine(self) -> Path:
@@ -314,13 +317,15 @@ def _parse_result(output: str) -> dict[str, Any]:
     raise BuildError("Claude stopped without finishing.")
 
 
-def check_boxes(claude: Path, paths: Paths) -> None:
+def check_boxes(claude: Optional[Path], paths: Paths) -> None:
     """Have the renderer and Claude each try to get out, and look at what really happened."""
 
     project = paths.builds / "zz-box-check"
     project.mkdir(parents=True, exist_ok=True)
     try:
         Renderer(paths.engine, project, project / "render.log").check(paths.key)
+        if claude is None:
+            return
         (project / "probe.txt").unlink()
         outside = write_probe(project, paths.key)
         run_claude(claude, paths, project, CHECK_PROMPT, project / "claude.log", CHECK_SECONDS)
@@ -332,9 +337,12 @@ def check_boxes(claude: Path, paths: Paths) -> None:
 # --- One build ---
 
 
+def title_slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:28].strip("-") or "video"
+
+
 def project_name(title: str, item_id: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:28].strip("-")
-    return f"{slug or 'video'}-{item_id[:6]}"
+    return f"{title_slug(title)}-{item_id[:6]}"
 
 
 def set_aside(paths: Paths, project: Path) -> None:
@@ -469,6 +477,21 @@ def revise(
     return made
 
 
+def finalize(paths: Paths, name: str, title: str) -> None:
+    """Render the approved draft at full size into the Finals folder. Claude isn't needed."""
+
+    check_mac(paths)
+    download_from_icloud(paths)
+    check_boxes(None, paths)
+    project = paths.builds / name
+    restore_last_good(paths, project)
+    if not inside(project, "out/draft.mp4").is_file():
+        raise BuildError("This video's project is no longer on your Mac, so it can't be rendered.")
+    log = paths.logs / f"{name}-final-{datetime.now():%Y%m%d-%H%M%S}-render.log"
+    final = make_final(paths.engine, project, paths.finals, title_slug(title), log)
+    print(f"The final is ready: {final}", flush=True)
+
+
 def make_draft(
     claude: Path,
     paths: Paths,
@@ -540,7 +563,7 @@ def get_ready(paths: Paths) -> Path:
 
 
 def build_next(
-    paths: Paths, user_id: Optional[str], notes_only: bool = False, lock: Optional[int] = None
+    paths: Paths, user_id: Optional[str], drafts_only: bool = False, lock: Optional[int] = None
 ) -> bool:
     """Do the next job. False means none was waiting."""
 
@@ -553,7 +576,7 @@ def build_next(
     from import_proposals import find_owner_id
     from sqlalchemy.exc import SQLAlchemyError
 
-    kinds = [review.REVISE_VIDEO] if notes_only else [review.BUILD_VIDEO, review.REVISE_VIDEO]
+    kinds = [review.REVISE_VIDEO, review.RENDER_FINAL] if drafts_only else review.ALL_JOBS
     try:
         owner_id = user_id or find_owner_id(get_settings().owner_email)
         if not owner_id:
@@ -575,11 +598,13 @@ def build_next(
             revision = None
             if job.kind == review.REVISE_VIDEO:
                 revision = (item.video.version, item.video.feedback)
+            is_final = job.kind == review.RENDER_FINAL
             session.commit()  # don't hold a database connection open while it builds
     except SQLAlchemyError as exc:
         raise BuildError(f"Couldn't reach Bookends ({type(exc).__name__}).") from exc
 
-    print(f"{'Revising' if revision else 'Building'}: {brief['title']}", flush=True)
+    doing = "Rendering the final" if is_final else "Revising" if revision else "Building"
+    print(f"{doing}: {brief['title']}", flush=True)
 
     def save(finish: Callable[[Any], None]) -> None:
         def attempt() -> None:
@@ -590,16 +615,20 @@ def build_next(
         keep_trying(attempt, SQLAlchemyError, SAVE_TRIES, SAVE_WAIT_SECONDS)
 
     try:
-        claude = get_ready(paths)
-        if revision:
-            video, notes = revise(claude, paths, name, brief, *revision, lock)
+        if is_final:
+            finalize(paths, name, brief["title"])
+        elif revision:
+            video, notes = revise(get_ready(paths), paths, name, brief, *revision, lock)
         else:
-            video, notes = build(claude, paths, name, brief, lock)
+            video, notes = build(get_ready(paths), paths, name, brief, lock)
     except BaseException as exc:
         reason = str(exc) if isinstance(exc, BuildError) else "The build hit an unexpected problem."
         save(lambda session: review.fail_build(session, job, reason))
         raise
-    save(lambda session: review.finish_build(session, job, video, notes))
+    if is_final:
+        save(lambda session: review.finish_final(session, job))
+    else:
+        save(lambda session: review.finish_build(session, job, video, notes))
     return True
 
 
@@ -610,7 +639,9 @@ def _stop_politely(_signal: int, _frame: Any) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true", help="Check everything; build nothing.")
-    parser.add_argument("--notes", action="store_true", help="Only revise a draft with notes.")
+    # --notes is what helper windows opened before finals existed still pass.
+    only = "Only revisions and finals."
+    parser.add_argument("--drafts", "--notes", action="store_true", help=only)
     parser.add_argument("--user-id", help="The owner's user id, if it can't be looked up by email.")
     parser.add_argument("--download", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -625,7 +656,7 @@ def main() -> int:
             if args.check:
                 get_ready(paths)
                 print("Ready to build.")
-            elif not build_next(paths, args.user_id, args.notes, lock) and not args.notes:
+            elif not build_next(paths, args.user_id, args.drafts, lock) and not args.drafts:
                 print("Nothing is waiting to be made.")
     except BuildError as exc:
         print(exc, file=sys.stderr)

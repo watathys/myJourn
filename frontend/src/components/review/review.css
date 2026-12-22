@@ -142,6 +142,8 @@
 .review-draft-notes,
 .review-pending { gap: var(--s-3); }
 
+.review-final { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }
+
 .review-marks { display: flex; flex-direction: column; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
 .review-marks li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); }
 .review-marks li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -26,6 +26,8 @@ PROJECT_NAMES: dict[str, str] = {
 }
 BUILD_VIDEO = "build_video"
 REVISE_VIDEO = "revise_video"
+RENDER_FINAL = "render_final"
+ALL_JOBS = (BUILD_VIDEO, REVISE_VIDEO, RENDER_FINAL)
 
 
 class ReviewItemNotFoundError(LookupError):
@@ -252,6 +254,30 @@ def send_notes(
     return _saved(session, item)
 
 
+def request_final(session: Session, user_id: str, item_id: str, version: int) -> ReviewItem:
+    """Ask for the full-size version of the draft the owner just watched."""
+
+    item = _get_item(session, user_id, item_id)
+    watched = item.video is not None and item.video.version == version
+    settled = [ReviewJobStatus.DONE.value, ReviewJobStatus.FAILED.value]
+    queued = session.execute(
+        update(ReviewJob)
+        .where(ReviewJob.item_id == item.id, ReviewJob.status.in_(settled))
+        .values(
+            kind=RENDER_FINAL,
+            status=ReviewJobStatus.QUEUED.value,
+            error=None,
+            created_at=datetime.now(timezone.utc),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if not watched or queued.rowcount == 0:
+        session.rollback()
+        raise ReviewConflictError("This draft has moved on. Refresh to see the latest.")
+    session.expire_all()
+    return _saved(session, item)
+
+
 def next_job(session: Session, user_id: str, kinds: Sequence[str]) -> Optional[ReviewJob]:
     return session.scalar(
         select(ReviewJob)
@@ -268,9 +294,9 @@ def next_job(session: Session, user_id: str, kinds: Sequence[str]) -> Optional[R
 
 
 def claim_next_build(
-    session: Session, user_id: str, kinds: Sequence[str] = (BUILD_VIDEO, REVISE_VIDEO)
+    session: Session, user_id: str, kinds: Sequence[str] = ALL_JOBS
 ) -> Optional[ReviewJob]:
-    """Start the longest-waiting video or revision, or return None if there is none."""
+    """Start the longest-waiting job, or return None if there is none."""
 
     job = next_job(session, user_id, kinds)
     if job is None or not _set_job(
@@ -300,6 +326,14 @@ def finish_build(session: Session, job: ReviewJob, video: bytes, notes: str) -> 
     )
     if replaced.rowcount == 0:
         session.add(ReviewVideo(user_id=job.user_id, item_id=job.item_id, data=video, notes=notes))
+    session.commit()
+    session.expire_all()
+
+
+def finish_final(session: Session, job: ReviewJob) -> None:
+    if not _set_job(session, job, ReviewJobStatus.RUNNING, ReviewJobStatus.DONE):
+        session.rollback()
+        raise ReviewConflictError("This render is no longer running.")
     session.commit()
     session.expire_all()
 

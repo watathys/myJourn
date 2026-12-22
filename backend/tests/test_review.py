@@ -19,6 +19,7 @@ from app.services.review import (
     fail_build,
     fail_interrupted_builds,
     finish_build,
+    finish_final,
 )
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -101,6 +102,7 @@ def _requests(item_id: str) -> list[tuple[str, str, Optional[dict]]]:
         ("POST", f"/api/review/items/{item_id}/reopen", None),
         ("GET", f"/api/review/items/{item_id}/video", None),
         ("POST", f"/api/review/items/{item_id}/notes", {"version": 1, "feedback": BRIGHTER}),
+        ("POST", f"/api/review/items/{item_id}/final", {"version": 1}),
     ]
 
 
@@ -481,3 +483,49 @@ def test_marks_that_make_no_sense_are_refused(
     api: TestClient, drafted: str, change: dict
 ) -> None:
     assert _send_marks(api, drafted, {**CIRCLE, **change}).status_code == 422
+
+
+# --- the full-size final ---------------------------------------------------------
+
+
+def _ask_final(api: TestClient, item_id: str, version: int = 1) -> Any:
+    path = f"/api/review/items/{item_id}/final"
+    return api.post(path, headers=OWNER, json={"version": version})
+
+
+def test_final_is_made_from_the_watched_version(
+    api: TestClient, session: Session, drafted: str
+) -> None:
+    assert _ask_final(api, drafted, version=2).status_code == 409
+    assert _ask_final(api, drafted).json()["job"]["kind"] == "render_final"
+    assert _ask_final(api, drafted).status_code == 409  # already in line
+
+    finish_final(session, claim_next_build(session, OWNER_ID, ["render_final"]))
+
+    item = _item(api, drafted)
+    assert item["job"] == {"kind": "render_final", "status": "done", "error": None}
+    assert item["video"]["version"] == 1
+    assert _send_notes(api, drafted, "One more change.").status_code == 200
+
+
+def test_final_needs_a_draft(api: TestClient, item_ids: list[str]) -> None:
+    _approve(api, item_ids[0])
+
+    assert _ask_final(api, item_ids[0]).status_code == 409
+    assert _item(api, item_ids[0])["job"]["kind"] == "build_video"
+
+
+def test_final_cannot_replace_notes_in_line(api: TestClient, drafted: str) -> None:
+    _send_notes(api, drafted, "Brighter.")
+
+    assert _ask_final(api, drafted).status_code == 409
+    assert _item(api, drafted)["job"]["kind"] == "revise_video"
+
+
+def test_failed_final_can_be_tried_again(
+    api: TestClient, session: Session, drafted: str
+) -> None:
+    _ask_final(api, drafted)
+    fail_build(session, claim_next_build(session, OWNER_ID), "It didn't render.")
+
+    assert _ask_final(api, drafted).status_code == 200

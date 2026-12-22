@@ -32,7 +32,7 @@ export type ReviewItem = {
   decided_at: string | null
   created_at: string
   job: {
-    kind: 'build_video' | 'revise_video'
+    kind: 'build_video' | 'revise_video' | 'render_final'
     status: 'queued' | 'running' | 'done' | 'failed'
     error: string | null
   } | null
@@ -81,6 +81,10 @@ export function sendDraftNotes(
     method: 'POST',
     body: JSON.stringify({ version, feedback }),
   })
+}
+
+export function requestFinal(itemId: string, version: number): Promise<ReviewItem> {
+  return request(`/review/items/${itemId}/final`, { method: 'POST', body: JSON.stringify({ version }) })
 }
 
 /** The draft needs the login header, which a plain <video src> can't send. */

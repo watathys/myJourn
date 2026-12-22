@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  approveReviewItem, editReviewItem, getReviewItems, rejectReviewItem, reopenReviewItem, sendDraftNotes,
+  approveReviewItem, editReviewItem, getReviewItems, rejectReviewItem, reopenReviewItem, requestFinal,
+  sendDraftNotes,
   type ReviewItem,
 } from '../../reviewApi'
 import { useJournal } from '../../state/journalContext'
@@ -8,25 +9,29 @@ import { EmptyNote } from '../ui/Card'
 import { ScriptCard, type ScriptActions } from './ScriptCard'
 import './review.css'
 
-type Tab = 'proposed' | 'approved' | 'making' | 'rejected'
+type Tab = 'proposed' | 'approved' | 'making' | 'finished' | 'rejected'
 
 const TABS: { id: Tab; label: string; empty: string }[] = [
   { id: 'proposed', label: 'To review', empty: 'Nothing is waiting for you.' },
   { id: 'approved', label: 'Approved', empty: 'Approved scripts and drafts to watch show up here.' },
   { id: 'making', label: 'Being made', empty: 'Nothing is being made right now.' },
+  { id: 'finished', label: 'Finished', empty: 'Videos with a full-size final show up here.' },
   { id: 'rejected', label: 'Rejected', empty: 'Nothing rejected.' },
 ]
 
 const NOTES: Partial<Record<Tab, string>> = {
   approved: 'New scripts wait here until a build is started on your Mac.',
-  making: 'These go back to Approved when the new version is ready.',
+  making: 'New versions go back to Approved when they are ready. Finals go to Finished.',
+  finished: 'The full-size videos are in the Finals folder on your Mac.',
 }
 const REFRESH_MS = 30_000
 
-/** A video leaves Approved while Claude has it, so what's left there needs the owner. */
+/** A video leaves Approved while it's being worked on, so what's left there needs the owner. */
 function tabOf({ status, job }: ReviewItem): Tab {
-  const claudeHasIt = job?.status === 'running' || (job?.kind === 'revise_video' && job.status === 'queued')
-  return status === 'approved' && claudeHasIt ? 'making' : status
+  if (status !== 'approved' || !job) return status
+  // A new script in line still waits for the owner, who starts it by asking.
+  if (job.status === 'running' || (job.status === 'queued' && job.kind !== 'build_video')) return 'making'
+  return job.kind === 'render_final' && job.status === 'done' ? 'finished' : 'approved'
 }
 
 /** The owner's private queue. The server refuses everyone else, whatever the app shows. */
@@ -82,6 +87,7 @@ export function ReviewView() {
     reopen: (item) => save(reopenReviewItem(item.id)),
     edit: (item, edits) => save(editReviewItem(item.id, edits)),
     sendNotes: (item, version, feedback) => save(sendDraftNotes(item.id, version, feedback)),
+    makeFinal: (item, version) => save(requestFinal(item.id, version)),
   }
 
   const shown = items?.filter((item) => tabOf(item) === tab) ?? []

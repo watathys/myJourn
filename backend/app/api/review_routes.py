@@ -96,6 +96,13 @@ class DraftNotesRequest(BaseModel):
     feedback: review.DraftFeedback
 
 
+class FinalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The version being watched, so a newer one is never finalised unseen.
+    version: int = Field(ge=1)
+
+
 class RejectRequest(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=1000)
 
@@ -182,6 +189,14 @@ def send_draft_notes(
         return _response(
             review.send_notes(session, owner_id, item_id, payload.version, payload.feedback)
         )
+
+
+@router.post("/items/{item_id}/final", response_model=ReviewItemResponse)
+def make_final(
+    item_id: str, payload: FinalRequest, owner_id: OwnerId, session: DbSession
+) -> ReviewItemResponse:
+    with _review_errors():
+        return _response(review.request_final(session, owner_id, item_id, payload.version))
 
 
 @router.get("/items/{item_id}/video", response_class=Response)

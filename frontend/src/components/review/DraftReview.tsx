@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Play, Send, X } from 'lucide-react'
+import { Clapperboard, Play, Send, X } from 'lucide-react'
 import { getReviewVideo, type DraftFeedback, type ReviewItem } from '../../reviewApi'
 import { formatTime, loadUnsent, NO_NOTES, sameNotes, saveUnsent, settle, type Draft } from './draftNotes'
 import { MarkablePlayer, type PlayerHandle } from './MarkablePlayer'
@@ -7,9 +7,9 @@ import { MarkablePlayer, type PlayerHandle } from './MarkablePlayer'
 type Props = {
   item: ReviewItem
   onSend: (version: number, feedback: DraftFeedback) => Promise<boolean>
+  onFinal: (version: number) => Promise<boolean>
 }
 
-const SEND_LABEL = { queued: 'Update notes', failed: 'Try again', done: 'Send notes' }
 
 function useDraftVideo(itemId: string) {
   const [url, setUrl] = useState<string | null>(null)
@@ -46,7 +46,7 @@ function SentNotes({ title, feedback }: { title: string; feedback: DraftFeedback
 }
 
 /** Watch the latest draft, mark what's wrong on the picture, and ask for the next version. */
-export function DraftReview({ item, onSend }: Props) {
+export function DraftReview({ item, onSend, onFinal }: Props) {
   const { id, job, video } = item
   const version = video?.version ?? 1
   // Notes that haven't become a new version yet stay here, to change or send again.
@@ -82,7 +82,16 @@ export function DraftReview({ item, onSend }: Props) {
     setBusy(false)
   }
 
-  const working = job.status === 'running'
+  const makeFinal = async () => {
+    setBusy(true)
+    await onFinal(version)
+    setBusy(false)
+  }
+
+  const isFinal = job.kind === 'render_final'
+  const working = job.status === 'running' || (isFinal && job.status === 'queued')
+  const sendLabel = !sent ? 'Send notes' : job.status === 'queued' ? 'Update notes' : 'Try again'
+  const canFinish = !working && job.status !== 'queued' && !(isFinal && job.status === 'done')
   const complete = settle(draft).notes
   const empty = complete.marks.length === 0 && !complete.overall.trim()
   const unfinished = pending !== null && !pending.text.trim()
@@ -198,13 +207,26 @@ export function DraftReview({ item, onSend }: Props) {
           </label>
           <div className="review-actions">
             <button type="submit" className="primary-button" disabled={busy || empty || unchanged || unfinished}>
-              {busy ? <span className="button-spinner" /> : <Send />} {SEND_LABEL[job.status as keyof typeof SEND_LABEL]}
+              {busy ? <span className="button-spinner" /> : <Send />} {sendLabel}
             </button>
             <span className="review-why">
               {unfinished ? 'Say what\'s wrong with the circled part, or cancel it.' : `Claude will make version ${version + 1} from this.`}
             </span>
           </div>
         </form>
+      )}
+
+      {canFinish && (
+        <div className="review-final">
+          <button type="button" className="ghost-button" disabled={busy || !empty || unfinished} onClick={makeFinal}>
+            <Clapperboard /> Make the final
+          </button>
+          <p className="review-why">
+            {empty && !unfinished
+              ? `Happy with it? Your Mac renders version ${version} at full size.`
+              : 'Send your notes first, or remove them to finish this version.'}
+          </p>
+        </div>
       )}
     </div>
   )
