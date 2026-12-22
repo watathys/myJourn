@@ -176,7 +176,7 @@ async function fetchWithRetry(url: string, init: RequestInit): Promise<Response>
   throw new Error(`Could not reach the server. It may be waking up — try again in a moment.${detail}`)
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
 
@@ -202,8 +202,17 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw err
   }
 
+  return response
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init)
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+export async function requestBlob(path: string): Promise<Blob> {
+  return (await send(path)).blob()
 }
 
 export async function getAuthenticatedUser(): Promise<{ id: string; email?: string } | null> {

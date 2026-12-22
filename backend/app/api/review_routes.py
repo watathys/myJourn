@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,13 @@ class ReviewJobResponse(BaseModel):
     error: Optional[str] = None
 
 
+class ReviewVideoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    notes: str
+    created_at: datetime
+
+
 class ReviewItemResponse(BaseModel):
     id: str
     project: str
@@ -57,6 +64,7 @@ class ReviewItemResponse(BaseModel):
     decided_at: Optional[datetime] = None
     created_at: datetime
     job: Optional[ReviewJobResponse] = None
+    video: Optional[ReviewVideoResponse] = None
 
 
 class EditScriptRequest(BaseModel):
@@ -108,6 +116,7 @@ def _response(item: ReviewItem) -> ReviewItemResponse:
         decided_at=item.decided_at,
         created_at=item.created_at,
         job=ReviewJobResponse.model_validate(item.job) if item.job else None,
+        video=ReviewVideoResponse.model_validate(item.video) if item.video else None,
     )
 
 
@@ -153,3 +162,10 @@ def reopen_review_item(
 ) -> ReviewItemResponse:
     with _review_errors():
         return _response(review.reopen(session, owner_id, item_id))
+
+
+@router.get("/items/{item_id}/video", response_class=Response)
+def watch_review_video(item_id: str, owner_id: OwnerId, session: DbSession) -> Response:
+    with _review_errors():
+        video = review.get_video(session, owner_id, item_id)
+    return Response(video, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})

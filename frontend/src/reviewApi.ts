@@ -1,4 +1,4 @@
-import { request } from './api'
+import { request, requestBlob } from './api'
 
 export type ReviewStatus = 'proposed' | 'approved' | 'rejected'
 export type ReviewProject = 'market_lore' | 'how_to_human'
@@ -26,6 +26,7 @@ export type ReviewItem = {
   decided_at: string | null
   created_at: string
   job: { kind: string; status: 'queued' | 'running' | 'done' | 'failed'; error: string | null } | null
+  video: { notes: string; created_at: string } | null
 }
 
 export type ScriptEdits = {
@@ -61,4 +62,9 @@ export function rejectReviewItem(itemId: string, reason: string): Promise<Review
 
 export function reopenReviewItem(itemId: string): Promise<ReviewItem> {
   return request(`/review/items/${itemId}/reopen`, { method: 'POST' })
+}
+
+/** The draft needs the login header, which a plain <video src> can't send. */
+export function getReviewVideo(itemId: string): Promise<Blob> {
+  return requestBlob(`/review/items/${itemId}/video`)
 }

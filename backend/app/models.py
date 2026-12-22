@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -597,6 +598,9 @@ class ReviewItem(Base):
     job: Mapped[Optional[ReviewJob]] = relationship(
         back_populates="item", cascade="all, delete-orphan", uselist=False
     )
+    video: Mapped[Optional[ReviewVideo]] = relationship(
+        cascade="all, delete-orphan", uselist=False
+    )
 
 
 class ReviewJobStatus(str, enum.Enum):
@@ -629,3 +633,24 @@ class ReviewJob(Base):
     )
 
     item: Mapped[ReviewItem] = relationship(back_populates="job")
+
+
+class ReviewVideo(Base):
+    """The small draft an approved script turned into. An item has at most one."""
+
+    __tablename__ = "review_videos"
+    __table_args__ = (UniqueConstraint("item_id", name="uq_review_videos_item"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("review_items.id", ondelete="CASCADE"), nullable=False
+    )
+    # An mp4 of a few MB. Deferred so listing the queue doesn't load it.
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

@@ -15,6 +15,7 @@ from app.models import (
     ReviewJob,
     ReviewJobStatus,
     ReviewProject,
+    ReviewVideo,
 )
 
 ProjectSlug = Literal["market_lore", "how_to_human"]
@@ -119,7 +120,11 @@ def list_items(session: Session, user_id: str) -> list[ReviewItem]:
             select(ReviewItem)
             .where(ReviewItem.user_id == user_id)
             .join(ReviewItem.project)
-            .options(selectinload(ReviewItem.project), selectinload(ReviewItem.job))
+            .options(
+                selectinload(ReviewItem.project),
+                selectinload(ReviewItem.job),
+                selectinload(ReviewItem.video),
+            )
             .order_by(ReviewItem.created_at.desc(), ReviewProject.name.desc(), ReviewItem.title)
         )
     )
@@ -166,14 +171,17 @@ def reject(session: Session, user_id: str, item_id: str, reason: Optional[str]) 
 
 
 def reopen(session: Session, user_id: str, item_id: str) -> ReviewItem:
-    """Undo a decision, unless its video has already started."""
+    """Undo a decision, unless its video is being made or finished."""
 
     item = _get_item(session, user_id, item_id)
     if item.status == ReviewItemStatus.PROPOSED.value:
         return item
     removed = session.execute(
         delete(ReviewJob)
-        .where(ReviewJob.item_id == item.id, ReviewJob.status == ReviewJobStatus.QUEUED.value)
+        .where(
+            ReviewJob.item_id == item.id,
+            ReviewJob.status.in_([ReviewJobStatus.QUEUED.value, ReviewJobStatus.FAILED.value]),
+        )
         .execution_options(synchronize_session=False)
     )
     if item.status == ReviewItemStatus.APPROVED.value and removed.rowcount == 0:
@@ -186,6 +194,87 @@ def reopen(session: Session, user_id: str, item_id: str) -> ReviewItem:
     }
     _move(session, item, ReviewItemStatus(item.status), undecided)
     return _saved(session, item)
+
+
+def claim_next_build(session: Session, user_id: str) -> Optional[ReviewJob]:
+    """Start the longest-waiting approved script, or return None if there is none."""
+
+    job = session.scalar(
+        select(ReviewJob)
+        .join(ReviewJob.item)
+        .where(
+            ReviewJob.user_id == user_id,
+            ReviewJob.kind == BUILD_VIDEO,
+            ReviewJob.status == ReviewJobStatus.QUEUED.value,
+            ReviewItem.status == ReviewItemStatus.APPROVED.value,
+        )
+        .order_by(ReviewJob.created_at)
+        .limit(1)
+    )
+    if job is None or not _set_job(
+        session, job, ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING
+    ):
+        session.rollback()
+        return None
+    session.commit()
+    session.refresh(job)
+    return job
+
+
+def finish_build(session: Session, job: ReviewJob, video: bytes, notes: str) -> None:
+    if not _set_job(session, job, ReviewJobStatus.RUNNING, ReviewJobStatus.DONE):
+        session.rollback()
+        raise ReviewConflictError("This build is no longer running.")
+    session.add(ReviewVideo(user_id=job.user_id, item_id=job.item_id, data=video, notes=notes))
+    session.commit()
+    session.expire_all()
+
+
+def fail_build(session: Session, job: ReviewJob, reason: str) -> None:
+    _set_job(session, job, ReviewJobStatus.RUNNING, ReviewJobStatus.FAILED, reason)
+    session.commit()
+    session.expire_all()
+
+
+def fail_interrupted_builds(session: Session, user_id: str) -> int:
+    """Mark builds that a crash or restart cut off. Only call when no build is running."""
+
+    interrupted = session.execute(
+        update(ReviewJob)
+        .where(ReviewJob.user_id == user_id, ReviewJob.status == ReviewJobStatus.RUNNING.value)
+        .values(status=ReviewJobStatus.FAILED.value, error="The build was cut off partway.")
+        .execution_options(synchronize_session=False)
+    )
+    session.commit()
+    session.expire_all()
+    return interrupted.rowcount
+
+
+def get_video(session: Session, user_id: str, item_id: str) -> bytes:
+    data = session.scalar(
+        select(ReviewVideo.data).where(
+            ReviewVideo.item_id == item_id, ReviewVideo.user_id == user_id
+        )
+    )
+    if data is None:
+        raise ReviewItemNotFoundError("That video does not exist.")
+    return data
+
+
+def _set_job(
+    session: Session,
+    job: ReviewJob,
+    expected: ReviewJobStatus,
+    status: ReviewJobStatus,
+    error: Optional[str] = None,
+) -> bool:
+    changed = session.execute(
+        update(ReviewJob)
+        .where(ReviewJob.id == job.id, ReviewJob.status == expected.value)
+        .values(status=status.value, error=error)
+        .execution_options(synchronize_session=False)
+    )
+    return changed.rowcount == 1
 
 
 def _get_or_create_project(session: Session, user_id: str, slug: str) -> ReviewProject:

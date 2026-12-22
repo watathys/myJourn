@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, ExternalLink, Pencil, RotateCcw, X } from 'lucide-react'
 import type { ReviewItem, ScriptEdits } from '../../reviewApi'
 import { Card } from '../ui/Card'
+import { DraftVideo } from './DraftVideo'
 import { ScriptEditor } from './ScriptEditor'
 
 export type ScriptActions = {
@@ -9,6 +10,13 @@ export type ScriptActions = {
   reject: (item: ReviewItem, reason: string) => Promise<boolean>
   reopen: (item: ReviewItem) => Promise<boolean>
   edit: (item: ReviewItem, edits: ScriptEdits) => Promise<boolean>
+}
+
+const JOB_STATUS = {
+  queued: 'In line to be made',
+  running: 'Being made now',
+  done: 'Draft ready',
+  failed: "Couldn't be made",
 }
 
 function Script({ item }: { item: ReviewItem }) {
@@ -84,10 +92,18 @@ export function ScriptCard({ item, actions }: { item: ReviewItem; actions: Scrip
     if (succeeded) setMode('read')
   }
 
-  const canUndo = item.status === 'rejected' || item.job?.status === 'queued'
+  const canUndo = item.status === 'rejected' || item.job?.status === 'queued' || item.job?.status === 'failed'
 
   return (
     <Card title={item.title} eyebrow={item.project_name} className="review-card">
+      {item.job && (
+        <p className="review-why">
+          <strong>{JOB_STATUS[item.job.status]}{item.job.error ? ':' : '.'}</strong> {item.job.error}
+          {item.job.status === 'failed' && ' To try again, press Undo, then approve it again.'}
+        </p>
+      )}
+      {item.video && <DraftVideo itemId={item.id} notes={item.video.notes} />}
+
       {mode === 'edit' ? (
         <ScriptEditor
           item={item}

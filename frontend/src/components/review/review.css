@@ -90,6 +90,17 @@
 .review-form input,
 .review-form textarea { font-weight: 400; }
 
+.review-draft { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+
+.review-draft video {
+  width: min(100%, 340px);
+  aspect-ratio: 9 / 16;
+  border-radius: 12px;
+  background: #000;
+}
+
+.review-notes { margin: var(--s-3) 0 0; white-space: pre-line; }
+
 /* One more button has to fit in the phone's bottom bar. */
 @media (max-width: 900px) {
   .rail-with-review { gap: 2px; padding: 0 var(--s-1); }

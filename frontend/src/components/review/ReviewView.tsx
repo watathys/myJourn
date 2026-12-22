@@ -14,7 +14,7 @@ const TABS: { status: ReviewStatus; label: string; empty: string }[] = [
   { status: 'rejected', label: 'Rejected', empty: 'Nothing rejected.' },
 ]
 
-const APPROVED_NOTE = 'These are saved in line. Nothing makes the videos automatically yet.'
+const APPROVED_NOTE = 'Approved scripts wait here until a build is started on your Mac.'
 
 /** The owner's private queue. The server refuses everyone else, whatever the app shows. */
 export function ReviewView() {

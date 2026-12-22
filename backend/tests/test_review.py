@@ -12,7 +12,14 @@ from app.api.dependencies import get_current_user_id
 from app.config import Settings, get_settings
 from app.main import app
 from app.models import ReviewItem, ReviewJob, User
-from app.services.review import ProposalBatch, add_proposals
+from app.services.review import (
+    ProposalBatch,
+    add_proposals,
+    claim_next_build,
+    fail_build,
+    fail_interrupted_builds,
+    finish_build,
+)
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -91,6 +98,7 @@ def _requests(item_id: str) -> list[tuple[str, str, Optional[dict]]]:
         ("POST", f"/api/review/items/{item_id}/approve", None),
         ("POST", f"/api/review/items/{item_id}/reject", {"reason": "no"}),
         ("POST", f"/api/review/items/{item_id}/reopen", None),
+        ("GET", f"/api/review/items/{item_id}/video", None),
     ]
 
 
@@ -269,3 +277,91 @@ def _without(proposal: dict, field: str) -> dict:
 def test_incomplete_proposals_are_refused(bad: dict) -> None:
     with pytest.raises(ValueError):
         ProposalBatch.model_validate({"proposals": [bad]})
+
+
+# --- Building the approved script, and watching the result ---
+
+DRAFT = b"not really a video"
+
+
+def _approve(api: TestClient, item_id: str) -> None:
+    assert api.post(f"/api/review/items/{item_id}/approve", headers=OWNER).status_code == 200
+
+
+def _item(api: TestClient, item_id: str) -> dict[str, Any]:
+    items = api.get("/api/review/items", headers=OWNER).json()
+    return next(item for item in items if item["id"] == item_id)
+
+
+def test_only_approved_scripts_can_be_claimed(
+    api: TestClient, session: Session, item_ids: list[str]
+) -> None:
+    assert claim_next_build(session, OWNER_ID) is None
+
+    _approve(api, item_ids[1])
+    job = claim_next_build(session, OWNER_ID)
+
+    assert job is not None and job.item_id == item_ids[1]
+    assert _item(api, item_ids[1])["job"]["status"] == "running"
+    assert claim_next_build(session, OWNER_ID) is None
+
+
+def test_another_users_approved_script_is_never_claimed(
+    api: TestClient, session: Session, item_ids: list[str]
+) -> None:
+    _approve(api, item_ids[0])
+
+    assert claim_next_build(session, OTHER_ID) is None
+
+
+def test_finished_draft_can_be_watched_by_the_owner_only(
+    api: TestClient, session: Session, item_ids: list[str]
+) -> None:
+    _approve(api, item_ids[1])
+    job = claim_next_build(session, OWNER_ID)
+    finish_build(session, job, DRAFT, "Fixed the dark kitchen.")
+
+    item = _item(api, item_ids[1])
+    path = f"/api/review/items/{item_ids[1]}/video"
+    watched = api.get(path, headers=OWNER)
+
+    assert item["job"]["status"] == "done"
+    assert item["video"]["notes"] == "Fixed the dark kitchen."
+    assert watched.content == DRAFT
+    assert watched.headers["content-type"] == "video/mp4"
+    assert "no-store" in watched.headers["cache-control"]
+    assert api.get(path, headers=OTHER).status_code == 404
+    assert api.get(path).status_code == 401
+
+
+def test_script_without_a_draft_has_no_video(api: TestClient, item_ids: list[str]) -> None:
+    assert _item(api, item_ids[0])["video"] is None
+    path = f"/api/review/items/{item_ids[0]}/video"
+    assert api.get(path, headers=OWNER).status_code == 404
+
+
+def test_failed_build_says_why_and_can_be_tried_again(
+    api: TestClient, session: Session, item_ids: list[str]
+) -> None:
+    _approve(api, item_ids[1])
+    fail_build(session, claim_next_build(session, OWNER_ID), "The voice couldn't be made.")
+
+    assert _item(api, item_ids[1])["job"] == {
+        "kind": "build_video",
+        "status": "failed",
+        "error": "The voice couldn't be made.",
+    }
+    reopened = api.post(f"/api/review/items/{item_ids[1]}/reopen", headers=OWNER)
+    assert reopened.json()["status"] == "proposed"
+    _approve(api, item_ids[1])
+    assert claim_next_build(session, OWNER_ID) is not None
+
+
+def test_builds_left_running_by_a_crash_are_marked_failed(
+    api: TestClient, session: Session, item_ids: list[str]
+) -> None:
+    _approve(api, item_ids[1])
+    claim_next_build(session, OWNER_ID)
+
+    assert fail_interrupted_builds(session, OWNER_ID) == 1
+    assert _item(api, item_ids[1])["job"]["status"] == "failed"
