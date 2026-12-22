@@ -128,3 +128,16 @@ def get_current_user_id(
         session.commit()
 
     return user_id
+
+
+def is_owner_login(
+    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(security)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> bool:
+    """Whether this login's verified token carries the configured owner's email."""
+
+    owner = (settings.owner_email or "").strip().casefold()
+    if not owner or not (credentials and credentials.credentials):
+        return False
+    email = _decode_access_token(credentials.credentials, settings).get("email")
+    return isinstance(email, str) and email.strip().casefold() == owner

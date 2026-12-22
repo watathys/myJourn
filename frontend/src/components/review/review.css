@@ -1,0 +1,99 @@
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.review-head h1 {
+  margin: 0 0 var(--s-1);
+  font-family: var(--serif);
+  font-size: var(--t-2xl);
+  font-weight: 600;
+}
+
+.review-head p { margin: 0; color: var(--muted); }
+
+.review-tabs,
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.review-card h3 {
+  margin: 0 0 var(--s-2);
+  color: var(--muted);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.review-why {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+.review-title-card {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--t-xl);
+}
+
+.review-hooks,
+.review-sources ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-hooks li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  line-height: 1.5;
+}
+
+.review-script {
+  max-width: 62ch;
+  font-family: var(--serif);
+  font-size: var(--t-lg);
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.review-script p { margin: 0 0 var(--s-3); }
+.review-script p:last-child { margin-bottom: 0; }
+
+.review-sources { font-size: var(--t-sm); line-height: 1.6; }
+.review-sources summary { cursor: pointer; font-weight: 600; }
+.review-sources ul { margin: var(--s-3) 0; }
+.review-sources a { color: var(--accent); }
+.review-sources a svg { width: 12px; height: 12px; }
+
+.review-form { display: flex; flex-direction: column; gap: var(--s-4); }
+
+.review-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.review-form input,
+.review-form textarea { font-weight: 400; }
+
+/* One more button has to fit in the phone's bottom bar. */
+@media (max-width: 900px) {
+  .rail-with-review { gap: 2px; padding: 0 var(--s-1); }
+  .rail-with-review .rail-items { gap: 0; min-width: 0; }
+  .rail-with-review .rail-item { min-width: 0; padding: 8px 5px; font-size: .66rem; }
+  .rail-with-review .rail-write { padding: 8px 9px; font-size: .66rem; }
+}

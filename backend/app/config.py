@@ -62,6 +62,9 @@ class Settings(BaseSettings):
         ),
     )
 
+    # The one account that gets the private review tab. Unset turns it off for everyone.
+    owner_email: Optional[str] = None
+
     model_config = SettingsConfigDict(
         env_file=".env", env_prefix="MYJOURN_", extra="ignore", populate_by_name=True
     )

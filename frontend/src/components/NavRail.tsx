@@ -1,12 +1,12 @@
-import { BookOpen, CalendarRange, Clock, Compass, Moon, PenLine, Settings, Sparkles, Sun } from 'lucide-react'
+import { BookOpen, CalendarRange, CircleCheck, Clock, Compass, Moon, PenLine, Settings, Sparkles, Sun } from 'lucide-react'
 import { useJournal } from '../state/journalContext'
 import type { PanelId } from '../state/useJournalState'
 
 type NavItem = { id: PanelId; label: string; icon: typeof Clock; badge?: boolean }
 
-export function NavRail() {
+export function NavRail({ canReview }: { canReview: boolean }) {
   const {
-    activePage, goHome, panel, openPanel, closePanel, openComposer, unreadInsightCount, entries, activeEntry,
+    activePage, goHome, openReview, panel, openPanel, closePanel, openComposer, unreadInsightCount, entries, activeEntry,
     isDarkMode, toggleThemeMode,
   } = useJournal()
 
@@ -18,7 +18,7 @@ export function NavRail() {
   ]
 
   return (
-    <nav className="rail" aria-label="Primary navigation">
+    <nav className={canReview ? 'rail rail-with-review' : 'rail'} aria-label="Primary navigation">
       <button className="rail-brand" onClick={goHome} title="Bookends home">
         <span className="rail-brand-mark"><BookOpen /></span>
         <span className="rail-brand-name">Bookends</span>
@@ -42,6 +42,16 @@ export function NavRail() {
           <Compass />
           <span>Today</span>
         </button>
+        {canReview && (
+          <button
+            className={activePage === 'review' && !panel ? 'rail-item active' : 'rail-item'}
+            onClick={openReview}
+            title="Review"
+          >
+            <CircleCheck />
+            <span>Review</span>
+          </button>
+        )}
         {items.map(({ id, label, icon: Icon, badge }) => (
           <button
             key={id}

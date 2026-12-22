@@ -176,7 +176,7 @@ async function fetchWithRetry(url: string, init: RequestInit): Promise<Response>
   throw new Error(`Could not reach the server. It may be waking up — try again in a moment.${detail}`)
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
 

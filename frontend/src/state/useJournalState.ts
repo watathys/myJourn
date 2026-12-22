@@ -76,7 +76,7 @@ function setCached<T>(key: string, value: T): void {
 }
 
 export type PanelId = 'journal' | 'weekly' | 'percy' | 'settings'
-export type PageId = 'home' | 'write'
+export type PageId = 'home' | 'write' | 'review'
 export type ThemeMode = 'auto' | 'light' | 'dark'
 
 /** What the day panel on the home screen is asking the user to do right now. */
@@ -683,6 +683,11 @@ export function useJournalState() {
     setActiveEntry(null)
     setEditingNarrative(false)
     setEditingDate(false)
+  }
+
+  function openReview() {
+    goHome()
+    setActivePage('review')
   }
 
   function openPanel(id: PanelId) {
@@ -2177,7 +2182,7 @@ export function useJournalState() {
     sessionUser, authChecking, userId, loading, error, setError, notice, setNotice, signOut,
 
     // navigation
-    activePage, setActivePage, goHome, panel, openPanel, closePanel, composerOpen, openComposer, closeComposer,
+    activePage, setActivePage, goHome, openReview, panel, openPanel, closePanel, composerOpen, openComposer, closeComposer,
     activeEntry, openEntry, closeEntry, continueThread,
 
     // clock + day

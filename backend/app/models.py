@@ -545,3 +545,87 @@ class PhoneCall(Base):
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="phone_calls")
+
+
+class ReviewProject(Base):
+    """Something the owner is making, whose work comes to the review tab for approval."""
+
+    __tablename__ = "review_projects"
+    __table_args__ = (UniqueConstraint("user_id", "slug", name="uq_review_projects_user_slug"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    slug: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+
+
+class ReviewItemStatus(str, enum.Enum):
+    PROPOSED = "proposed"  # waiting for the owner
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class ReviewItem(Base):
+    """One thing waiting for the owner's decision, such as a proposed script."""
+
+    __tablename__ = "review_items"
+    __table_args__ = (Index("ix_review_items_user_status", "user_id", "status"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("review_projects.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="script")
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    # An app.services.review.ScriptContent.
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=ReviewItemStatus.PROPOSED.value
+    )
+    decision_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    project: Mapped[ReviewProject] = relationship()
+    job: Mapped[Optional[ReviewJob]] = relationship(
+        back_populates="item", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class ReviewJobStatus(str, enum.Enum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class ReviewJob(Base):
+    """Work that an approval started. An item has at most one."""
+
+    __tablename__ = "review_jobs"
+    __table_args__ = (UniqueConstraint("item_id", name="uq_review_jobs_item"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("review_items.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=ReviewJobStatus.QUEUED.value
+    )
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    item: Mapped[ReviewItem] = relationship(back_populates="job")
