@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from 'react'
+import { Play, Send, X } from 'lucide-react'
+import { getReviewVideo, type DraftFeedback, type DraftMark, type ReviewItem } from '../../reviewApi'
+import { formatTime, loadUnsent, NO_NOTES, sameNotes, saveUnsent } from './draftNotes'
+import { MarkablePlayer, type PlayerHandle } from './MarkablePlayer'
+
+type Props = {
+  item: ReviewItem
+  onSend: (version: number, feedback: DraftFeedback) => Promise<boolean>
+}
+
+const SEND_LABEL = { queued: 'Update notes', failed: 'Try again', done: 'Send notes' }
+
+function useDraftVideo(itemId: string) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url)
+  }, [url])
+
+  const load = async () => {
+    setState('loading')
+    try {
+      setUrl(URL.createObjectURL(await getReviewVideo(itemId)))
+      setState('idle')
+    } catch (reason) {
+      console.warn('Could not load the draft', reason)
+      setState('failed')
+    }
+  }
+  return { url, state, load }
+}
+
+function SentNotes({ title, feedback }: { title: string; feedback: DraftFeedback }) {
+  return (
+    <div className="review-notes">
+      <strong>{title}</strong>
+      {feedback.marks.length > 0 && (
+        <ul>
+          {feedback.marks.map((mark, index) => <li key={index}>{formatTime(mark.seconds)} {mark.text}</li>)}
+        </ul>
+      )}
+      {feedback.overall && <p>{feedback.overall}</p>}
+    </div>
+  )
+}
+
+/** Watch the latest draft, mark what's wrong on the picture, and ask for the next version. */
+export function DraftReview({ item, onSend }: Props) {
+  const { id, job, video } = item
+  const version = video?.version ?? 1
+  // Notes that haven't become a new version yet stay here, to change or send again.
+  const sent = job?.kind === 'revise_video' && job.status !== 'done' ? video?.feedback : null
+  const [notes, setNotes] = useState<DraftFeedback>(() => loadUnsent(id, version) ?? sent ?? NO_NOTES)
+  const [pending, setPending] = useState<DraftMark | null>(null)
+  const [busy, setBusy] = useState(false)
+  const player = useRef<PlayerHandle>(null)
+  const { url, state, load } = useDraftVideo(id)
+  if (!video || !job) return null
+
+  const change = (next: DraftFeedback) => {
+    setNotes(next)
+    saveUnsent(id, version, next)
+  }
+  const addPending = () => {
+    if (!pending?.text.trim()) return
+    const marks = [...notes.marks, { ...pending, text: pending.text.trim() }]
+    change({ ...notes, marks: marks.sort((a, b) => a.seconds - b.seconds) })
+    setPending(null)
+  }
+  const send = async () => {
+    setBusy(true)
+    const succeeded = await onSend(version, { ...notes, overall: notes.overall.trim() })
+    if (succeeded) saveUnsent(id, version, null)
+    setBusy(false)
+  }
+
+  const working = job.status === 'running'
+  const empty = notes.marks.length === 0 && !notes.overall.trim()
+  const unchanged = job.status === 'queued' && !!sent && sameNotes(notes, sent)
+
+  return (
+    <div className="review-draft">
+      {url ? (
+        <MarkablePlayer
+          ref={player}
+          url={url}
+          label={`Draft video, version ${version}`}
+          marks={working ? [] : notes.marks}
+          pending={pending}
+          canMark={!working}
+          onMark={(seconds, points) => setPending({ text: pending?.text ?? '', seconds, points })}
+          onPlay={() => setPending((mark) => (mark?.text.trim() ? mark : null))}
+        />
+      ) : (
+        <button className="primary-button" onClick={load} disabled={state === 'loading'}>
+          {state === 'loading' ? <span className="button-spinner" /> : <Play />}{' '}
+          {version > 1 ? `Watch version ${version}` : 'Watch the draft'}
+        </button>
+      )}
+      {!url && !working && (
+        <p className="review-why">While you watch, pause and tap or circle anything you&apos;d change.</p>
+      )}
+      {state === 'failed' && <p className="review-why" role="alert">The draft didn&apos;t load. Try again.</p>}
+
+      {pending && (
+        <form
+          className="review-form review-pending"
+          onSubmit={(event) => {
+            event.preventDefault()
+            addPending()
+          }}
+        >
+          <label>
+            What&apos;s wrong at {formatTime(pending.seconds)}?
+            <input
+              type="text"
+              autoFocus
+              maxLength={500}
+              value={pending.text}
+              onChange={(event) => setPending({ ...pending, text: event.target.value })}
+            />
+          </label>
+          <div className="review-actions">
+            <button type="submit" className="primary-button" disabled={!pending.text.trim()}>Add note</button>
+            <button type="button" className="text-button" onClick={() => setPending(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
+      {video.notes && (
+        <details className="review-sources">
+          <summary>{version > 1 ? 'What Claude changed' : 'What Claude checked and fixed'}</summary>
+          <p className="review-notes">{video.notes}</p>
+        </details>
+      )}
+      {version > 1 && job.status === 'done' && video.feedback && (
+        <SentNotes title="You asked for:" feedback={video.feedback} />
+      )}
+      {working && video.feedback && job.kind === 'revise_video' && (
+        <SentNotes title="Your notes:" feedback={video.feedback} />
+      )}
+
+      {!working && (
+        <form
+          className="review-form review-draft-notes"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void send()
+          }}
+        >
+          {notes.marks.length > 0 && (
+            <ol className="review-marks" aria-label="Your notes">
+              {notes.marks.map((mark, index) => (
+                <li key={`${mark.seconds}-${index}`}>
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={!url}
+                    onClick={() => player.current?.showAt(mark.seconds)}
+                  >
+                    {index + 1}. {formatTime(mark.seconds)}
+                  </button>
+                  <span>{mark.text}</span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={`Remove note ${index + 1}`}
+                    onClick={() => change({ ...notes, marks: notes.marks.filter((_, at) => at !== index) })}
+                  >
+                    <X />
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+          <label>
+            Anything about the whole video?
+            <textarea
+              rows={2}
+              maxLength={4000}
+              value={notes.overall}
+              placeholder="The music is too loud."
+              onChange={(event) => change({ ...notes, overall: event.target.value })}
+            />
+          </label>
+          <div className="review-actions">
+            <button type="submit" className="primary-button" disabled={busy || empty || unchanged || pending !== null}>
+              {busy ? <span className="button-spinner" /> : <Send />} {SEND_LABEL[job.status as keyof typeof SEND_LABEL]}
+            </button>
+            <span className="review-why">
+              {pending ? 'Add or cancel the note above first.' : `Claude will make version ${version + 1} from this.`}
+            </span>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}

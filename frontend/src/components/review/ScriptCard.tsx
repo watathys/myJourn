@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Check, ExternalLink, Pencil, RotateCcw, X } from 'lucide-react'
-import type { ReviewItem, ScriptEdits } from '../../reviewApi'
+import type { DraftFeedback, ReviewItem, ScriptEdits } from '../../reviewApi'
 import { Card } from '../ui/Card'
-import { DraftVideo } from './DraftVideo'
+import { DraftReview } from './DraftReview'
 import { ScriptEditor } from './ScriptEditor'
 
 export type ScriptActions = {
@@ -10,13 +10,22 @@ export type ScriptActions = {
   reject: (item: ReviewItem, reason: string) => Promise<boolean>
   reopen: (item: ReviewItem) => Promise<boolean>
   edit: (item: ReviewItem, edits: ScriptEdits) => Promise<boolean>
+  sendNotes: (item: ReviewItem, version: number, feedback: DraftFeedback) => Promise<boolean>
 }
 
 const JOB_STATUS = {
-  queued: 'In line to be made',
-  running: 'Being made now',
-  done: 'Draft ready',
-  failed: "Couldn't be made",
+  build_video: {
+    queued: 'In line to be made',
+    running: 'Being made now',
+    done: 'Draft ready',
+    failed: "Couldn't be made",
+  },
+  revise_video: {
+    queued: 'Your notes are in line',
+    running: 'The next version is being made now',
+    done: 'New version ready',
+    failed: "The next version couldn't be made",
+  },
 }
 
 function Script({ item }: { item: ReviewItem }) {
@@ -92,17 +101,25 @@ export function ScriptCard({ item, actions }: { item: ReviewItem; actions: Scrip
     if (succeeded) setMode('read')
   }
 
-  const canUndo = item.status === 'rejected' || item.job?.status === 'queued' || item.job?.status === 'failed'
+  const { job, video } = item
+  const waitingBuild = job?.kind === 'build_video' && (job.status === 'queued' || job.status === 'failed')
+  const canUndo = item.status === 'rejected' || waitingBuild
 
   return (
     <Card title={item.title} eyebrow={item.project_name} className="review-card">
-      {item.job && (
-        <p className="review-why">
-          <strong>{JOB_STATUS[item.job.status]}{item.job.error ? ':' : '.'}</strong> {item.job.error}
-          {item.job.status === 'failed' && ' To try again, press Undo, then approve it again.'}
+      {job && (
+        <p className="review-why" role="status">
+          <strong>{JOB_STATUS[job.kind][job.status]}{job.error ? ':' : '.'}</strong> {job.error}
+          {job.status === 'failed' && waitingBuild && ' To try again, press Undo, then approve it again.'}
         </p>
       )}
-      {item.video && <DraftVideo itemId={item.id} notes={item.video.notes} />}
+      {video && (
+        <DraftReview
+          key={video.version}
+          item={item}
+          onSend={(version, feedback) => actions.sendNotes(item, version, feedback)}
+        />
+      )}
 
       {mode === 'edit' ? (
         <ScriptEditor

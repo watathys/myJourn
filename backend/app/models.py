@@ -636,7 +636,7 @@ class ReviewJob(Base):
 
 
 class ReviewVideo(Base):
-    """The small draft an approved script turned into. An item has at most one."""
+    """The latest small draft of an approved script. A new version replaces the one before."""
 
     __tablename__ = "review_videos"
     __table_args__ = (UniqueConstraint("item_id", name="uq_review_videos_item"),)
@@ -650,7 +650,12 @@ class ReviewVideo(Base):
     )
     # An mp4 of a few MB. Deferred so listing the queue doesn't load it.
     data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    # What Claude says about this version.
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    # The owner's latest notes: what this version was asked for, or what the next one is.
+    # An app.services.review.DraftFeedback.
+    feedback: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

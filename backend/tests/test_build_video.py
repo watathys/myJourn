@@ -283,3 +283,121 @@ def test_renderer_box_blocks_every_way_out(runner: ModuleType, real_folder: Path
     runner.Renderer(real_folder, project, project / "log").check(SCRIPT)
 
     assert (project / "probe.txt").read_text().count("blocked") == 4
+
+
+# --- revising a draft from the owner's notes ---
+
+CHANGED = """
+assert not os.path.exists("out/draft.mp4"), "the old draft could pass as new"
+assert not os.path.exists("lookdev/done"), "old logs could pass as new"
+open("seen.json", "w").write(json.dumps({
+    "feedback": open("FEEDBACK.md").read(), "settings": os.path.exists(".claude")}))
+open("scene.txt", "w").write("changed")
+"""
+
+
+def _asked(overall: str, *marks: dict) -> dict:
+    return {"overall": overall, "marks": list(marks)}
+
+
+@pytest.fixture
+def made(paths: Any) -> Path:
+    """What a finished first build leaves behind."""
+
+    project = paths.builds / "reply-abc123"
+    for folder in ("out", "voice", "lookdev/jobs", "lookdev/done", ".claude"):
+        (project / folder).mkdir(parents=True)
+    (project / "out" / "draft.mp4").write_text("version 1")
+    (project / "scene.txt").write_text("original")
+    (project / "voice" / "take_a.say").write_text("Step one.")
+    (project / "lookdev" / "done" / "d1.log").write_text("OK")
+    (project / ".claude" / "settings.local.json").write_text('{"hooks": {}}')
+    return project
+
+
+@needs_ffmpeg
+def test_revision_changes_the_same_project(
+    runner: ModuleType, paths: Any, tmp_path: Path, made: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spoken: list[str] = []
+    monkeypatch.setattr(runner.VoiceDesk, "_speak", lambda _desk, text: spoken.append(text))
+    draft = MAKE_DRAFT.format(seconds=20)
+    body = "import os\n" + CHANGED + "time.sleep(3)\n" + draft + FINISHED
+    claude = _claude(tmp_path, body)
+
+    video, _notes = runner.revise(claude, paths, made.name, BRIEF, 1, _asked("Brighter, please."))
+
+    seen = json.loads((made / "seen.json").read_text())
+    assert video[4:8] == b"ftyp"
+    assert seen == {"feedback": "## Notes on version 1\n\nBrighter, please.\n", "settings": False}
+    assert (made / "out" / "draft_v1.mp4").read_text() == "version 1"
+    assert spoken == []  # the first build's voice isn't paid for twice
+    assert len(list(paths.drafts.glob("reply-abc123-v2-*_draft.mp4"))) == 1
+
+    runner.revise(claude, paths, made.name, BRIEF, 2, _asked("Louder."))
+    feedback = (made / "FEEDBACK.md").read_text()
+    assert feedback.index("Brighter, please.") < feedback.index("## Notes on version 2")
+    assert not made.with_name("reply-abc123.good").exists()
+
+
+def test_failed_revision_puts_the_old_version_back(
+    runner: ModuleType, paths: Any, tmp_path: Path, made: Path
+) -> None:
+    claude = _claude(tmp_path, "import os\n" + CHANGED + FINISHED)
+
+    with pytest.raises(runner.BuildError, match="without making a draft"):
+        runner.revise(claude, paths, made.name, BRIEF, 1, _asked("Brighter."))
+
+    assert (made / "scene.txt").read_text() == "original"
+    assert (made / "out" / "draft.mp4").read_text() == "version 1"
+    assert not (made / "FEEDBACK.md").exists()
+    assert not made.with_name("reply-abc123.good").exists()
+
+
+def test_revision_cut_off_by_a_crash_is_undone(
+    runner: ModuleType, paths: Any, made: Path
+) -> None:
+    runner.copy_folder(made, made.with_name("reply-abc123.good"))
+    (made / "scene.txt").write_text("half changed")
+
+    runner.restore_last_good(paths, made)
+
+    assert (made / "scene.txt").read_text() == "original"
+
+
+def test_revision_without_its_project_is_explained(
+    runner: ModuleType, paths: Any, tmp_path: Path
+) -> None:
+    claude = _claude(tmp_path, FINISHED)
+
+    with pytest.raises(runner.BuildError, match="no longer on your Mac"):
+        runner.revise(claude, paths, "gone-abc123", BRIEF, 1, _asked("Brighter."))
+
+
+def _pixel(picture: Path, x: int, y: int) -> tuple[int, ...]:
+    command = ["ffmpeg", "-v", "error", "-i", str(picture), "-vf", f"crop=1:1:{x}:{y}",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]  # fmt: skip
+    return tuple(subprocess.run(command, capture_output=True, check=True).stdout)
+
+
+@needs_ffmpeg
+def test_marks_become_pictures_of_the_right_frame(runner: ModuleType, tmp_path: Path) -> None:
+    # Frame n of this video is n shades bright, so its picture says which frame it is.
+    (tmp_path / "out").mkdir()
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=200x400:r=30:d=4",
+               "-vf", "format=gray,geq=lum=N*2", "-c:v", "libx264", "-qp", "0",
+               str(tmp_path / "out" / "draft.mp4")]  # fmt: skip
+    subprocess.run(command, check=True)
+    line = {"seconds": 2.0, "points": [[0.1, 0.5], [0.9, 0.5]], "text": "Too dark"}
+    tap = {"seconds": 99, "points": [[0.5, 0.5]], "text": "Wrong cup"}
+
+    words = runner.write_feedback(tmp_path, 1, _asked("Louder.", line, tap))
+
+    first, second = (tmp_path / "feedback" / f"v1_{number}.png" for number in (1, 2))
+    assert abs(_pixel(first, 10, 10)[0] - 120) <= 1  # frame 60
+    red = _pixel(first, 100, 200)
+    assert red[0] > 200 and red[1] < 60
+    assert abs(_pixel(second, 100, 200)[0] - 238) <= 1  # the last frame, with a ring around it
+    assert "Louder." in words
+    assert "**0:02.0, frame 60**, circled from 10% to 90% across, 50% to 50% down: Too" in words
+    assert "tapped at 50% across, 50% down: Wrong cup (see `feedback/v1_2.png`)" in words

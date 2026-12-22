@@ -28,6 +28,7 @@ SECRET = "a-test-signing-secret-that-is-long-enough"
 OWNER_EMAIL = "owner@example.com"
 OWNER_ID = "owner-user"
 OTHER_ID = "other-user"
+BRIGHTER = {"overall": "Brighter"}
 
 MARKET_LORE = {
     "project": "market_lore",
@@ -99,6 +100,7 @@ def _requests(item_id: str) -> list[tuple[str, str, Optional[dict]]]:
         ("POST", f"/api/review/items/{item_id}/reject", {"reason": "no"}),
         ("POST", f"/api/review/items/{item_id}/reopen", None),
         ("GET", f"/api/review/items/{item_id}/video", None),
+        ("POST", f"/api/review/items/{item_id}/notes", {"version": 1, "feedback": BRIGHTER}),
     ]
 
 
@@ -365,3 +367,117 @@ def test_builds_left_running_by_a_crash_are_marked_failed(
 
     assert fail_interrupted_builds(session, OWNER_ID) == 1
     assert _item(api, item_ids[1])["job"]["status"] == "failed"
+
+
+# --- notes on a draft ------------------------------------------------------------
+
+
+@pytest.fixture
+def drafted(api: TestClient, session: Session, item_ids: list[str]) -> str:
+    _approve(api, item_ids[1])
+    finish_build(session, claim_next_build(session, OWNER_ID), DRAFT, "First try.")
+    return item_ids[1]
+
+
+def _send_notes(api: TestClient, item_id: str, notes: str, version: int = 1) -> Any:
+    path = f"/api/review/items/{item_id}/notes"
+    return api.post(path, headers=OWNER, json={"version": version, "feedback": {"overall": notes}})
+
+
+def test_notes_lead_to_the_next_version(
+    api: TestClient, session: Session, drafted: str
+) -> None:
+    sent = _send_notes(api, drafted, "  Make the kitchen brighter.  ")
+    assert sent.json()["job"] == {"kind": "revise_video", "status": "queued", "error": None}
+
+    job = claim_next_build(session, OWNER_ID, ["revise_video"])
+    finish_build(session, job, DRAFT + b"2", "Brightened the kitchen.")
+
+    item = _item(api, drafted)
+    assert item["job"]["status"] == "done"
+    assert item["video"]["version"] == 2
+    assert item["video"]["feedback"]["overall"] == "Make the kitchen brighter."
+    assert item["video"]["notes"] == "Brightened the kitchen."
+    watched = api.get(f"/api/review/items/{drafted}/video", headers=OWNER)
+    assert watched.content == DRAFT + b"2"
+    assert _send_notes(api, drafted, "Now louder.", version=2).status_code == 200
+
+
+def test_notes_can_be_changed_until_work_starts(
+    api: TestClient, session: Session, drafted: str
+) -> None:
+    _send_notes(api, drafted, "Brighter.")
+    assert _send_notes(api, drafted, "Darker.").json()["video"]["feedback"]["overall"] == "Darker."
+
+    claim_next_build(session, OWNER_ID)
+
+    assert _send_notes(api, drafted, "Too late.").status_code == 409
+    assert _item(api, drafted)["video"]["feedback"]["overall"] == "Darker."
+
+
+def test_notes_on_an_old_version_are_refused(api: TestClient, drafted: str) -> None:
+    assert _send_notes(api, drafted, "Brighter.", version=2).status_code == 409
+    assert _item(api, drafted)["job"]["status"] == "done"
+
+
+@pytest.mark.parametrize("notes", ["", "   ", "a" * 4001])
+def test_empty_or_huge_notes_are_refused(api: TestClient, drafted: str, notes: str) -> None:
+    assert _send_notes(api, drafted, notes).status_code == 422
+
+
+def test_notes_need_a_draft(api: TestClient, item_ids: list[str]) -> None:
+    _approve(api, item_ids[0])
+
+    assert _send_notes(api, item_ids[0], "Brighter.").status_code == 409
+    assert _item(api, item_ids[0])["job"]["kind"] == "build_video"
+
+
+def test_failed_revision_keeps_the_draft_and_can_be_sent_again(
+    api: TestClient, session: Session, drafted: str
+) -> None:
+    _send_notes(api, drafted, "Brighter.")
+    fail_build(session, claim_next_build(session, OWNER_ID), "Out of time.")
+
+    reopened = api.post(f"/api/review/items/{drafted}/reopen", headers=OWNER)
+    assert reopened.status_code == 409  # undoing would orphan the draft
+    assert _item(api, drafted)["video"]["version"] == 1
+    assert _send_notes(api, drafted, "Brighter.").status_code == 200
+
+
+def test_the_notes_helper_never_starts_an_approved_script(
+    api: TestClient, session: Session, item_ids: list[str]
+) -> None:
+    _approve(api, item_ids[0])
+
+    assert claim_next_build(session, OWNER_ID, ["revise_video"]) is None
+
+
+CIRCLE = {"seconds": 10.3, "points": [[0.2, 0.1], [0.4, 0.2], [0.2, 0.1]], "text": "Wrong person"}
+
+
+def _send_marks(api: TestClient, item_id: str, *marks: dict) -> Any:
+    path = f"/api/review/items/{item_id}/notes"
+    return api.post(path, headers=OWNER, json={"version": 1, "feedback": {"marks": list(marks)}})
+
+
+def test_marks_on_the_picture_are_kept(api: TestClient, drafted: str) -> None:
+    sent = _send_marks(api, drafted, CIRCLE)
+
+    assert sent.status_code == 200
+    assert _item(api, drafted)["video"]["feedback"] == {"marks": [CIRCLE], "overall": ""}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"text": " "},
+        {"seconds": -1},
+        {"points": []},
+        {"points": [[1.2, 0.5]]},
+        {"points": [[0.5, 0.5]] * 201},
+    ],
+)
+def test_marks_that_make_no_sense_are_refused(
+    api: TestClient, drafted: str, change: dict
+) -> None:
+    assert _send_marks(api, drafted, {**CIRCLE, **change}).status_code == 422

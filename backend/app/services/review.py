@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timezone
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, select, update
@@ -24,6 +25,7 @@ PROJECT_NAMES: dict[str, str] = {
     "how_to_human": "How to Human",
 }
 BUILD_VIDEO = "build_video"
+REVISE_VIDEO = "revise_video"
 
 
 class ReviewItemNotFoundError(LookupError):
@@ -80,6 +82,29 @@ class Proposal(_Text):
         missing = [field for field in required if not getattr(self.content, field)]
         if missing:
             raise ValueError(f"A {PROJECT_NAMES[self.project]} script needs: {', '.join(missing)}")
+        return self
+
+
+Fraction = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+
+
+class Mark(_Text):
+    """Something the owner tapped (one point) or circled (many) on a paused draft."""
+
+    seconds: float = Field(ge=0, le=600, allow_inf_nan=False)
+    # Across and down the picture, each from 0 to 1.
+    points: list[tuple[Fraction, Fraction]] = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=500)
+
+
+class DraftFeedback(_Text):
+    marks: list[Mark] = Field(default_factory=list, max_length=40)
+    overall: str = Field(default="", max_length=4000)
+
+    @model_validator(mode="after")
+    def _says_something(self) -> DraftFeedback:
+        if not self.marks and not self.overall:
+            raise ValueError("Add a note first")
         return self
 
 
@@ -180,6 +205,7 @@ def reopen(session: Session, user_id: str, item_id: str) -> ReviewItem:
         delete(ReviewJob)
         .where(
             ReviewJob.item_id == item.id,
+            ReviewJob.kind == BUILD_VIDEO,
             ReviewJob.status.in_([ReviewJobStatus.QUEUED.value, ReviewJobStatus.FAILED.value]),
         )
         .execution_options(synchronize_session=False)
@@ -196,21 +222,57 @@ def reopen(session: Session, user_id: str, item_id: str) -> ReviewItem:
     return _saved(session, item)
 
 
-def claim_next_build(session: Session, user_id: str) -> Optional[ReviewJob]:
-    """Start the longest-waiting approved script, or return None if there is none."""
+def send_notes(
+    session: Session, user_id: str, item_id: str, version: int, feedback: DraftFeedback
+) -> ReviewItem:
+    """Ask for the next version of a draft. Until that starts, sending again replaces the notes."""
 
-    job = session.scalar(
+    item = _get_item(session, user_id, item_id)
+    noted = session.execute(
+        update(ReviewVideo)
+        .where(ReviewVideo.item_id == item.id, ReviewVideo.version == version)
+        .values(feedback=feedback.model_dump(mode="json"))
+        .execution_options(synchronize_session=False)
+    )
+    queued = session.execute(
+        update(ReviewJob)
+        .where(ReviewJob.item_id == item.id, ReviewJob.status != ReviewJobStatus.RUNNING.value)
+        .values(
+            kind=REVISE_VIDEO,
+            status=ReviewJobStatus.QUEUED.value,
+            error=None,
+            created_at=datetime.now(timezone.utc),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if noted.rowcount == 0 or queued.rowcount == 0:
+        session.rollback()
+        raise ReviewConflictError("This draft has moved on. Refresh to see the latest.")
+    session.expire_all()
+    return _saved(session, item)
+
+
+def next_job(session: Session, user_id: str, kinds: Sequence[str]) -> Optional[ReviewJob]:
+    return session.scalar(
         select(ReviewJob)
         .join(ReviewJob.item)
         .where(
             ReviewJob.user_id == user_id,
-            ReviewJob.kind == BUILD_VIDEO,
+            ReviewJob.kind.in_(kinds),
             ReviewJob.status == ReviewJobStatus.QUEUED.value,
             ReviewItem.status == ReviewItemStatus.APPROVED.value,
         )
         .order_by(ReviewJob.created_at)
         .limit(1)
     )
+
+
+def claim_next_build(
+    session: Session, user_id: str, kinds: Sequence[str] = (BUILD_VIDEO, REVISE_VIDEO)
+) -> Optional[ReviewJob]:
+    """Start the longest-waiting video or revision, or return None if there is none."""
+
+    job = next_job(session, user_id, kinds)
     if job is None or not _set_job(
         session, job, ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING
     ):
@@ -225,7 +287,19 @@ def finish_build(session: Session, job: ReviewJob, video: bytes, notes: str) -> 
     if not _set_job(session, job, ReviewJobStatus.RUNNING, ReviewJobStatus.DONE):
         session.rollback()
         raise ReviewConflictError("This build is no longer running.")
-    session.add(ReviewVideo(user_id=job.user_id, item_id=job.item_id, data=video, notes=notes))
+    replaced = session.execute(
+        update(ReviewVideo)
+        .where(ReviewVideo.item_id == job.item_id)
+        .values(
+            data=video,
+            notes=notes,
+            version=ReviewVideo.version + 1,
+            created_at=datetime.now(timezone.utc),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if replaced.rowcount == 0:
+        session.add(ReviewVideo(user_id=job.user_id, item_id=job.item_id, data=video, notes=notes))
     session.commit()
     session.expire_all()
 

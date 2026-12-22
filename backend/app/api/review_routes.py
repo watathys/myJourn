@@ -49,6 +49,8 @@ class ReviewVideoResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     notes: str
+    version: int
+    feedback: Optional[review.DraftFeedback] = None
     created_at: datetime
 
 
@@ -84,6 +86,14 @@ class EditScriptRequest(BaseModel):
 
     def changes(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)
+
+
+class DraftNotesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The version being watched, so notes never land on a newer one unseen.
+    version: int = Field(ge=1)
+    feedback: review.DraftFeedback
 
 
 class RejectRequest(BaseModel):
@@ -162,6 +172,16 @@ def reopen_review_item(
 ) -> ReviewItemResponse:
     with _review_errors():
         return _response(review.reopen(session, owner_id, item_id))
+
+
+@router.post("/items/{item_id}/notes", response_model=ReviewItemResponse)
+def send_draft_notes(
+    item_id: str, payload: DraftNotesRequest, owner_id: OwnerId, session: DbSession
+) -> ReviewItemResponse:
+    with _review_errors():
+        return _response(
+            review.send_notes(session, owner_id, item_id, payload.version, payload.feedback)
+        )
 
 
 @router.get("/items/{item_id}/video", response_class=Response)

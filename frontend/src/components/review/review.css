@@ -90,16 +90,61 @@
 .review-form input,
 .review-form textarea { font-weight: 400; }
 
-.review-draft { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.review-draft { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-4); }
+.review-draft > .primary-button { align-self: flex-start; }
 
-.review-draft video {
-  width: min(100%, 340px);
+.review-player { display: flex; flex-direction: column; gap: var(--s-2); width: min(100%, 340px); }
+
+.review-screen {
+  position: relative;
   aspect-ratio: 9 / 16;
+  overflow: hidden;
   border-radius: 12px;
   background: #000;
 }
 
-.review-notes { margin: var(--s-3) 0 0; white-space: pre-line; }
+/* Two classes, to win over the shared size for icons. */
+.review-screen video,
+.review-screen .review-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.review-screen .review-overlay { cursor: pointer; }
+/* While marking, a finger draws instead of scrolling the page. */
+.review-screen .marking { cursor: crosshair; touch-action: none; }
+
+.mark-shape circle,
+.mark-shape polyline {
+  fill: none;
+  stroke: #ff3b30;
+  stroke-width: 11;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px rgb(0 0 0 / .6));
+}
+
+.mark-shape text {
+  fill: #fff;
+  stroke: #b3170e;
+  stroke-width: 14;
+  paint-order: stroke;
+  font-size: 58px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.review-controls { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); }
+.review-controls input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.review-controls span { min-width: 3.2em; font-variant-numeric: tabular-nums; }
+
+.review-notes { margin: 0; font-size: var(--t-sm); line-height: 1.6; white-space: pre-line; }
+.review-notes ul { margin: 0; padding-left: 1.2em; white-space: normal; }
+.review-notes p { margin: 0; }
+.review-sources .review-notes { margin-top: var(--s-3); }
+.review-draft-notes,
+.review-pending { gap: var(--s-3); }
+
+.review-marks { display: flex; flex-direction: column; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
+.review-marks li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); }
+.review-marks li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* One more button has to fit in the phone's bottom bar. */
 @media (max-width: 900px) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  approveReviewItem, editReviewItem, getReviewItems, rejectReviewItem, reopenReviewItem,
+  approveReviewItem, editReviewItem, getReviewItems, rejectReviewItem, reopenReviewItem, sendDraftNotes,
   type ReviewItem, type ReviewStatus,
 } from '../../reviewApi'
 import { useJournal } from '../../state/journalContext'
@@ -14,7 +14,9 @@ const TABS: { status: ReviewStatus; label: string; empty: string }[] = [
   { status: 'rejected', label: 'Rejected', empty: 'Nothing rejected.' },
 ]
 
-const APPROVED_NOTE = 'Approved scripts wait here until a build is started on your Mac.'
+const APPROVED_NOTE =
+  'Approved scripts wait here until a build is started on your Mac. Notes on a draft start by themselves.'
+const REFRESH_MS = 30_000
 
 /** The owner's private queue. The server refuses everyone else, whatever the app shows. */
 export function ReviewView() {
@@ -36,6 +38,22 @@ export function ReviewView() {
     }
   }, [showError])
 
+  // While something is being made, look for the result, so the new version appears by itself.
+  const working = items?.some(({ job }) => job?.status === 'queued' || job?.status === 'running') ?? false
+  useEffect(() => {
+    if (!working) return
+    let mounted = true
+    const timer = setInterval(() => {
+      getReviewItems()
+        .then((loaded) => mounted && setItems(loaded))
+        .catch((reason) => console.warn('Could not refresh the review tab', reason))
+    }, REFRESH_MS)
+    return () => {
+      mounted = false
+      clearInterval(timer)
+    }
+  }, [working])
+
   const save = async (change: Promise<ReviewItem>) => {
     try {
       const updated = await change
@@ -52,6 +70,7 @@ export function ReviewView() {
     reject: (item, reason) => save(rejectReviewItem(item.id, reason)),
     reopen: (item) => save(reopenReviewItem(item.id)),
     edit: (item, edits) => save(editReviewItem(item.id, edits)),
+    sendNotes: (item, version, feedback) => save(sendDraftNotes(item.id, version, feedback)),
   }
 
   const shown = items?.filter((item) => item.status === tab) ?? []

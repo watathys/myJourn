@@ -21,6 +21,7 @@ TOOL_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 VOICES = {"How to Human": "HOW_TO_HUMAN_VOICE_ID", "Market Lore": "MARKET_LORE_VOICE_ID"}
 VOICE_MODEL = "eleven_v4"
 FULL_TAKES = 4
+REVISION_TAKES = 2  # most notes need no new voice at all
 SPARE_LETTERS = 600  # for re-recording a line or two
 WORKER_IDLE_SECONDS = 900
 STOP_SECONDS = 5
@@ -168,10 +169,14 @@ class VoiceDesk:
     answered: set[str] = field(default_factory=set)
 
     @classmethod
-    def for_brief(cls, engine: Path, project: Path, brief: dict) -> VoiceDesk:
+    def for_brief(
+        cls, engine: Path, project: Path, brief: dict, takes: int = FULL_TAKES
+    ) -> VoiceDesk:
         script = brief["body"] + "".join(hook["text"] for hook in brief.get("hooks", [])[:1])
-        budget = FULL_TAKES * len(script) + SPARE_LETTERS
-        return cls(engine, project, VOICES[brief["format"]], budget)
+        budget = takes * len(script) + SPARE_LETTERS
+        # A revision starts with the last build's requests still there; don't pay for them again.
+        done = {request.stem for request in (project / "voice").glob("*.say")}
+        return cls(engine, project, VOICES[brief["format"]], budget, done)
 
     def tend(self) -> None:
         for request in sorted((self.project / "voice").glob("*.say")):
