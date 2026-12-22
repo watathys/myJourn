@@ -13,7 +13,8 @@ type Props = {
   pending: Omit<DraftMark, 'text'> | null
   canMark: boolean
   onMark: (seconds: number, points: DraftPoint[]) => void
-  onPlay: () => void
+  /** The owner played on or jumped, so the mark being written about is done with. */
+  onMoveOn: () => void
   ref: Ref<PlayerHandle>
 }
 
@@ -34,7 +35,7 @@ function Shape({ points, label }: { points: DraftPoint[]; label?: string }) {
 }
 
 /** Plays the draft. While it's paused, a tap or a drawn circle on the picture is a mark. */
-export function MarkablePlayer({ url, label, marks, pending, canMark, onMark, onPlay, ref }: Props) {
+export function MarkablePlayer({ url, label, marks, pending, canMark, onMark, onMoveOn, ref }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [started, setStarted] = useState(false)
@@ -46,6 +47,7 @@ export function MarkablePlayer({ url, label, marks, pending, canMark, onMark, on
     if (!video.current) return
     video.current.pause()
     video.current.currentTime = seconds
+    onMoveOn()
     setStarted(true)
     setTime(seconds)
   }
@@ -90,7 +92,7 @@ export function MarkablePlayer({ url, label, marks, pending, canMark, onMark, on
           onPlay={() => {
             setPlaying(true)
             setStarted(true)
-            onPlay()
+            onMoveOn()
           }}
           onPause={(event) => {
             setPlaying(false)

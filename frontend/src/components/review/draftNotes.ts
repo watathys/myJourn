@@ -1,6 +1,19 @@
-import type { DraftFeedback, DraftPoint } from '../../reviewApi'
+import type { DraftFeedback, DraftMark, DraftPoint } from '../../reviewApi'
 
 export const NO_NOTES: DraftFeedback = { marks: [], overall: '' }
+
+/** The notes so far, and the mark still being written about. */
+export type Draft = { notes: DraftFeedback; pending: DraftMark | null }
+
+/** Finish the mark being written about: keep it if it says something, drop it if it doesn't. */
+export function settle(draft: Draft): Draft {
+  const { notes, pending } = draft
+  if (!pending) return draft
+  const text = pending.text.trim()
+  if (!text) return { notes, pending: null }
+  const marks = [...notes.marks, { ...pending, text }].sort((a, b) => a.seconds - b.seconds)
+  return { notes: { ...notes, marks }, pending: null }
+}
 
 /** A finger wobbles, so a stroke shorter than this counts as a tap. */
 const TAP_SIZE = 0.025

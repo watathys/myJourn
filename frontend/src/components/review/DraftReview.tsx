@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Play, Send, X } from 'lucide-react'
-import { getReviewVideo, type DraftFeedback, type DraftMark, type ReviewItem } from '../../reviewApi'
-import { formatTime, loadUnsent, NO_NOTES, sameNotes, saveUnsent } from './draftNotes'
+import { getReviewVideo, type DraftFeedback, type ReviewItem } from '../../reviewApi'
+import { formatTime, loadUnsent, NO_NOTES, sameNotes, saveUnsent, settle, type Draft } from './draftNotes'
 import { MarkablePlayer, type PlayerHandle } from './MarkablePlayer'
 
 type Props = {
@@ -51,33 +51,42 @@ export function DraftReview({ item, onSend }: Props) {
   const version = video?.version ?? 1
   // Notes that haven't become a new version yet stay here, to change or send again.
   const sent = job?.kind === 'revise_video' && job.status !== 'done' ? video?.feedback : null
-  const [notes, setNotes] = useState<DraftFeedback>(() => loadUnsent(id, version) ?? sent ?? NO_NOTES)
-  const [pending, setPending] = useState<DraftMark | null>(null)
+  const [draft, setDraft] = useState<Draft>(() => ({
+    notes: loadUnsent(id, version) ?? sent ?? NO_NOTES,
+    pending: null,
+  }))
+  // Always the newest, so two quick events can't save the same note twice.
+  const latest = useRef(draft)
   const [busy, setBusy] = useState(false)
   const player = useRef<PlayerHandle>(null)
   const { url, state, load } = useDraftVideo(id)
   if (!video || !job) return null
 
-  const change = (next: DraftFeedback) => {
-    setNotes(next)
-    saveUnsent(id, version, next)
+  const { notes, pending } = draft
+  const update = (step: (current: Draft) => Draft) => {
+    const before = latest.current
+    latest.current = step(before)
+    setDraft(latest.current)
+    if (latest.current.notes !== before.notes) saveUnsent(id, version, latest.current.notes)
   }
-  const addPending = () => {
-    if (!pending?.text.trim()) return
-    const marks = [...notes.marks, { ...pending, text: pending.text.trim() }]
-    change({ ...notes, marks: marks.sort((a, b) => a.seconds - b.seconds) })
-    setPending(null)
-  }
+  const changeNotes = (next: DraftFeedback) => update((current) => ({ ...current, notes: next }))
+  const setText = (text: string) => update(({ notes: kept, pending: mark }) => (
+    { notes: kept, pending: mark && { ...mark, text } }
+  ))
   const send = async () => {
     setBusy(true)
-    const succeeded = await onSend(version, { ...notes, overall: notes.overall.trim() })
+    update(settle)
+    const { notes: ready } = latest.current
+    const succeeded = await onSend(version, { ...ready, overall: ready.overall.trim() })
     if (succeeded) saveUnsent(id, version, null)
     setBusy(false)
   }
 
   const working = job.status === 'running'
-  const empty = notes.marks.length === 0 && !notes.overall.trim()
-  const unchanged = job.status === 'queued' && !!sent && sameNotes(notes, sent)
+  const complete = settle(draft).notes
+  const empty = complete.marks.length === 0 && !complete.overall.trim()
+  const unfinished = pending !== null && !pending.text.trim()
+  const unchanged = job.status === 'queued' && !!sent && sameNotes(complete, sent)
 
   return (
     <div className="review-draft">
@@ -89,8 +98,10 @@ export function DraftReview({ item, onSend }: Props) {
           marks={working ? [] : notes.marks}
           pending={pending}
           canMark={!working}
-          onMark={(seconds, points) => setPending({ text: pending?.text ?? '', seconds, points })}
-          onPlay={() => setPending((mark) => (mark?.text.trim() ? mark : null))}
+          onMark={(seconds, points) => update((current) => (
+            { ...settle(current), pending: { text: '', seconds, points } }
+          ))}
+          onMoveOn={() => update(settle)}
         />
       ) : (
         <button className="primary-button" onClick={load} disabled={state === 'loading'}>
@@ -108,22 +119,23 @@ export function DraftReview({ item, onSend }: Props) {
           className="review-form review-pending"
           onSubmit={(event) => {
             event.preventDefault()
-            addPending()
+            update(settle)
           }}
         >
           <label>
             What&apos;s wrong at {formatTime(pending.seconds)}?
             <input
+              key={`${pending.seconds}-${pending.points[0].join()}`}
               type="text"
               autoFocus
               maxLength={500}
               value={pending.text}
-              onChange={(event) => setPending({ ...pending, text: event.target.value })}
+              onChange={(event) => setText(event.target.value)}
             />
           </label>
           <div className="review-actions">
             <button type="submit" className="primary-button" disabled={!pending.text.trim()}>Add note</button>
-            <button type="button" className="text-button" onClick={() => setPending(null)}>Cancel</button>
+            <button type="button" className="text-button" onClick={() => update((current) => ({ ...current, pending: null }))}>Cancel</button>
           </div>
         </form>
       )}
@@ -166,7 +178,7 @@ export function DraftReview({ item, onSend }: Props) {
                     type="button"
                     className="text-button"
                     aria-label={`Remove note ${index + 1}`}
-                    onClick={() => change({ ...notes, marks: notes.marks.filter((_, at) => at !== index) })}
+                    onClick={() => changeNotes({ ...notes, marks: notes.marks.filter((_, at) => at !== index) })}
                   >
                     <X />
                   </button>
@@ -181,15 +193,15 @@ export function DraftReview({ item, onSend }: Props) {
               maxLength={4000}
               value={notes.overall}
               placeholder="The music is too loud."
-              onChange={(event) => change({ ...notes, overall: event.target.value })}
+              onChange={(event) => changeNotes({ ...notes, overall: event.target.value })}
             />
           </label>
           <div className="review-actions">
-            <button type="submit" className="primary-button" disabled={busy || empty || unchanged || pending !== null}>
+            <button type="submit" className="primary-button" disabled={busy || empty || unchanged || unfinished}>
               {busy ? <span className="button-spinner" /> : <Send />} {SEND_LABEL[job.status as keyof typeof SEND_LABEL]}
             </button>
             <span className="review-why">
-              {pending ? 'Add or cancel the note above first.' : `Claude will make version ${version + 1} from this.`}
+              {unfinished ? 'Say what\'s wrong with the circled part, or cancel it.' : `Claude will make version ${version + 1} from this.`}
             </span>
           </div>
         </form>
